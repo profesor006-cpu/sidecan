@@ -1,4 +1,4 @@
-# SIDECAN — Sistema de Integración de Datos, Estadística y Control Animal (V2 Remastered)
+# SIDECAN — Sistema de Integración de Datos, Estadística y Control Animal 
 
 **Proyecto Final del Módulo Python — Samsung Innovation Campus (SIC 2025/2026)**
 
@@ -11,7 +11,7 @@ Su propósito es detectar **"desiertos veterinarios"**, cuantificar el **défici
 ## 1. Características Principales
 
 * **Pipeline reproducible multiespecie (`main.py`):** Procesa **9 especies** en situación de calle (`DOG`, `CAT`, `RABBIT`, `BIRD`, `REPTILE`, `GUINEA PIG`, `WILD`, `LIVESTOCK`, `OTHER`/`AMPHIBIAN`), generando **40,351** registros limpios totales y **34,389** rescates geolocalizados válidos dentro de Long Beach.
-* **Auditoría de calidad y "Trampa del Refugio":** Identifica y separa mediante la bandera booleana `es_coord_valida_mapa` los ingresos registrados sobre la sede física del refugio (`7700 E Spring St`: `33.8096/-118.0826` y `33.8093/-118.0826`), el centroide genérico de Long Beach (`33.7701/-118.1937`), los cruces nulos y los subtipos internos (`AT SHELTER`, `ABAN SHLTR`, `BORN@SHELT`), además de excluir direcciones pertenecientes a la ciudad vecina de Cerritos.
+* **Auditoría de calidad:** Identifica y separa mediante la bandera booleana `es_coord_valida_mapa` los ingresos registrados sobre la sede física del refugio (`7700 E Spring St`: `33.8096/-118.0826` y `33.8093/-118.0826`), el centroide genérico de Long Beach (`33.7701/-118.1937`), los cruces nulos y los subtipos internos (`AT SHELTER`, `ABAN SHLTR`, `BORN@SHELT`), además de excluir direcciones pertenecientes a la ciudad vecina de Cerritos.
 * **Directorio veterinario unificado (98 servicios):** Combina el padrón municipal oficial de Long Beach (**34** licencias: 30 clínicas privadas, 2 ONGs, 2 unidades móviles), el directorio nacional filtrado al anillo metropolitano (**55** clínicas y ONGs) y un catálogo curado de servicios periféricos (**64** servicios externos en total: 55 clínicas, 5 ONGs y 4 unidades móviles), deduplicados espacialmente (`< 0.15 km`).
 * **Cálculo geodésico vectorizado:** Implementa la fórmula de **Haversine** vectorizada en NumPy (`calcular_distancia_minima_haversine`) para medir la distancia mínima (km) desde cada rescate hasta la sede física más cercana, con soporte en vivo para incluir o excluir clínicas de la periferia.
 * **Índice de Prioridad Zonal (0–100) calibrable:** Integra 4 indicadores normalizados mediante Min-Max (`min_max_norm` seguro frente a `NaN`) a dos niveles de agrupación (**Códigos Postales ZIP** y **Cuadrantes ~1.1 km**) con **6 perfiles de ponderación** predefinidos y modo personalizado.
@@ -132,16 +132,14 @@ Con el filtro predeterminado (`Perro (DOG)` y `Gato (CAT)`) y los pesos oficiale
 ### Pasos
 
 ```bash
-# 1. Ubicarse en la carpeta del proyecto
-cd SIDECAN_V2_REMASTERED
 
-# 2. Instalar dependencias
+# Instalar dependencias
 pip install "pandas>=2.0" "numpy>=1.24" "matplotlib>=3.7" "folium>=0.15" "streamlit>=1.35" "plotly>=5.20"
 
-# 3. (Opcional / Regenerar datos y gráficos) Ejecutar el pipeline completo
+# (Opcional / Regenerar datos y gráficos) Ejecutar el pipeline completo
 python main.py
 
-# 4. Lanzar la aplicación web interactiva
+# Lanzar la aplicación web interactiva
 streamlit run app.py
 ```
 
