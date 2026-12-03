@@ -1,6 +1,6 @@
 """
-SIDECAN v2 — Módulo de Análisis Geoespacial Multiespecie
-========================================================
+SIDECAN — Módulo de Análisis Geoespacial Multiespecie
+=====================================================
 Calcula distancias geodésicas (Haversine), normalización segura ante especies
 sin registro de esterilización, rankings zonales (cuadrantes y ZIP) y métricas
 de cobertura veterinaria.

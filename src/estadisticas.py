@@ -1,6 +1,6 @@
 """
-SIDECAN v2 — Módulo de Estadística y Trazabilidad Sanitaria Multiespecie
-=======================================================================
+SIDECAN — Módulo de Estadística y Trazabilidad Sanitaria Multiespecie
+====================================================================
 Permite analizar cualquier subconjunto de especies seleccionadas (perros, gatos,
 conejos, aves, reptiles, cobayos, fauna silvestre, etc.) con pruebas Chi2 seguras.
 """
@@ -124,3 +124,78 @@ def analizar_trazabilidad_clinica(df: pd.DataFrame) -> pd.DataFrame:
     )
     tabla["pct_del_total"] = (tabla["total_casos"] / max(len(df), 1)) * 100.0
     return tabla.sort_values("total_casos", ascending=False).reset_index(drop=True).round(2)
+
+
+def calcular_estadisticas_distancia_dinamicas(df_esp: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Calcula tabla de tramos de distancia y pruebas Chi2 sobre el subconjunto filtrado."""
+    if df_esp.empty:
+        return pd.DataFrame(), pd.DataFrame()
+
+    # Agrupación en cuatro tramos de distancia hacia la clínica física más cercana
+    df = df_esp.copy()
+    df["rango_distancia"] = pd.cut(
+        df["distancia_clinica_km"],
+        bins=[-0.001, 0.75, 1.5, 2.5, 50.0],
+        labels=["< 0.75 km", "0.75 - 1.5 km", "1.5 - 2.5 km", "> 2.5 km"],
+    )
+    tabla = df.groupby("rango_distancia", observed=False, as_index=False).agg(
+        total_casos=("id_canil", "count"),
+        pct_no_esterilizados=("esta_esterilizado", lambda s: float((1.0 - s.mean()) * 100.0) if s.notna().any() else np.nan),
+        pct_vulnerables=("es_vulnerable", lambda s: float(s.mean() * 100.0)),
+        pct_graves=("es_grave", lambda s: float(s.mean() * 100.0)),
+        tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
+    ).round(2)
+
+    # Contraste Chi² entre los dos extremos geográficos (< 0.75 km vs > 2.5 km)
+    extremos = df[(df["distancia_clinica_km"] < 0.75) | (df["distancia_clinica_km"] > 2.5)].copy()
+    extremos["grupo_dist"] = np.where(extremos["distancia_clinica_km"] > 2.5, "> 2.5 km", "< 0.75 km")
+
+    pruebas = []
+    for col, nombre in [
+        ("sobrevivio", "Supervivencia"),
+        ("es_grave", "Condición grave al ingreso"),
+        ("es_vulnerable", "Vulnerabilidad clínica"),
+        ("esta_esterilizado", "Tasa de esterilización"),
+    ]:
+        sub = extremos.dropna(subset=[col])
+        ct = pd.crosstab(sub["grupo_dist"], sub[col]) if not sub.empty else pd.DataFrame()
+        if ct.shape == (2, 2):
+            chi2_val, p_val = chi2_2x2(ct)
+            tasas = sub.groupby("grupo_dist")[col].mean() * 100.0
+            pruebas.append({
+                "Indicador": nombre,
+                "< 0.75 km (%)": round(float(tasas.get("< 0.75 km", np.nan)), 2),
+                "> 2.5 km (%)": round(float(tasas.get("> 2.5 km", np.nan)), 2),
+                "Diferencia (pp)": round(float(tasas.get("> 2.5 km", 0) - tasas.get("< 0.75 km", 0)), 2),
+                "Chi²": round(chi2_val, 2),
+                "p-valor": f"{p_val:.2e}",
+            })
+    return tabla, pd.DataFrame(pruebas)
+
+
+def calcular_field_vs_otc_seguro(df_demo: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Compara canales FIELD vs OTC de forma segura ante filtros restrictivos."""
+    fo = df_demo[df_demo["subtipo_ingreso"].isin(["FIELD", "OTC"])].copy()
+    if fo.empty:
+        return pd.DataFrame(), pd.DataFrame()
+
+    # Métricas clínicas y de estancia agregadas por canal de ingreso
+    resumen = fo.groupby("subtipo_ingreso", as_index=False).agg(
+        total_casos=("id_canil", "count"),
+        pct_no_esterilizados=("esta_esterilizado", lambda s: float((1.0 - s.mean()) * 100.0) if s.notna().any() else np.nan),
+        pct_vulnerables=("es_vulnerable", lambda s: float(s.mean() * 100.0)),
+        pct_herido_o_enfermo=("es_herido_o_enfermo", lambda s: float(s.mean() * 100.0)),
+        pct_graves=("es_grave", lambda s: float(s.mean() * 100.0)),
+        estancia_mediana_dias=("duracion_estancia", "median"),
+        tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
+    ).round(2)
+
+    # Pruebas de independencia Chi² 2x2 para validar diferencias entre FIELD y OTC
+    pruebas = []
+    for col, nombre in [("es_grave", "Cuadros graves"), ("es_vulnerable", "Vulnerabilidad clínica"), ("sobrevivio", "Supervivencia")]:
+        sub = fo.dropna(subset=[col])
+        ct = pd.crosstab(sub["subtipo_ingreso"], sub[col]) if not sub.empty else pd.DataFrame()
+        if ct.shape == (2, 2):
+            chi2_val, p_val = chi2_2x2(ct)
+            pruebas.append({"Contraste FIELD vs OTC": nombre, "Chi²": round(chi2_val, 2), "p-valor": f"{p_val:.2e}"})
+    return resumen, pd.DataFrame(pruebas)

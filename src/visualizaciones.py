@@ -18,7 +18,7 @@ except ModuleNotFoundError:
         calcular_ranking_cuadrantes,
         calcular_ranking_zip,
     )
-#raiz del proyecto: .../sidecan/
+# Directorio raíz del proyecto y rutas por defecto de entrada/salida
 raiz_proyecto = Path(__file__).resolve().parent.parent
 data_processed = raiz_proyecto / "data" / "processed"
 carpeta_entregables = raiz_proyecto / "entregables_sic"
@@ -28,7 +28,7 @@ def ejecutar_pipeline_visualizaciones(
     ruta_clinicas: str | Path = data_processed / "veterinarias_long_beach_espanol.csv",
     carpeta_salida: str | Path = carpeta_entregables,
 ) -> Path:
-    #crea la carpeta sin aun no existe , sin terminar el programa con una excepcion
+    # Crea la carpeta de salida si aún no existe
     carpeta_entregables = Path(carpeta_salida)
     carpeta_entregables.mkdir(parents=True, exist_ok=True)
     # Se cargan y filtran los registros de animales y clinicas fisicas en Long Beach
@@ -100,7 +100,7 @@ def ejecutar_pipeline_visualizaciones(
     ax1[1].set_ylabel("Clinica")
 
     plt.tight_layout(rect=[0.0, 0.16, 1.0,1.0])
-    #agregar descripcion para imagen
+    # Agrega pie descriptivo al gráfico
     descripcion_fig_1=(
         "\nDistancia minima de rescates en long beach a clinicas fisicas\n"
         "Top 8 sedes con mayor proximidad."
@@ -172,7 +172,7 @@ def ejecutar_pipeline_visualizaciones(
     ax2[1].set_ylabel("Distancia minima (km)")
 
     plt.tight_layout(rect=[0.0, 0.16, 1.0,1.0])
-    #agregar descripcion para imagen
+    # Agrega pie descriptivo al gráfico
     descripcion_fig_1=(
         "\nMapa de dispersion de los rescates registrados en L.B. superpuestos con la ubicacion de las clinicas fisicas activas para identificar zonas con menor cobertura cercana\n"
         "Diagrama de cajas que compara la distribucion, mediana y valores extremos de la distancia minima a la clinica segun el tipo de animal"
@@ -241,7 +241,7 @@ def ejecutar_pipeline_visualizaciones(
     ax3[1].set_ylabel("Codigo Postal (ZIP)")
 
     plt.tight_layout(rect=[0.0, 0.16, 1.0,1.0])
-    #agregar descripcion para imagen
+    # Agrega pie descriptivo al gráfico
     descripcion_fig_1=(
         "\nComparacion entre los 10 codigos postales de L.B. (con al menos 50 casos registrados) que presentan mayor mediana de distancia hacia una clinica fisica\n"
         "Codigo postales con mayor '%' de animales sin esterelizar - contrasta si la brecha de cercania coincide con un mayor deficit de esterilizacion"
@@ -299,7 +299,7 @@ def ejecutar_pipeline_visualizaciones(
     ax4[1].set_ylabel("Codigo Postal (Clinicas fisicas)")
 
     plt.tight_layout(rect=[0.0, 0.16, 1.0,1.0])
-    #agregar descripcion para imagen
+    # Agrega pie descriptivo al gráfico
     descripcion_fig_1=(
         "\nResultados del modelado de prioridad zonal para los 10 cuadrantes con mayor puntaje (minimo 30 casos)\n"
         "Para todos los codigos postales evaluados (minimo 100 casos), indicando el numero de clinicas fisicas y clasificandolas en niveles de prioridad alta, media y baja."

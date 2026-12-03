@@ -1,5 +1,5 @@
 """
-Paquete de módulos analíticos de SIDECAN v2.
-Contiene los submódulos independientes de limpieza multiespecie,
-análisis geoespacial ampliado y estadística sanitaria.
+Paquete de módulos analíticos de SIDECAN.
+Contiene los submódulos de procesamiento de datos, análisis geoespacial,
+estadística sanitaria y generación de visualizaciones.
 """

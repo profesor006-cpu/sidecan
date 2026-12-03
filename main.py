@@ -1,8 +1,8 @@
 """
-SIDECAN v2 — Orquestador del Pipeline de Datos Multiespecie
-===========================================================
-Lee los datasets crudos originales (sin modificarlos) desde
-SIDECAN/sidecan/data/raw/ y genera las tablas limpias en SIDECAN/data/.
+SIDECAN — Orquestador del Pipeline de Datos Multiespecie
+========================================================
+Lee los datasets crudos desde data/raw/, ejecuta la limpieza y cálculo de
+distancias Haversine en data/ y genera los gráficos estáticos del proyecto.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from src.data_processing import (
     preparar_veterinarias_long_beach,
 )
 
-# Rutas: datos crudos en el proyecto original (solo lectura) y salidas propias en data/
+# Rutas de entrada (datos crudos) y salida (archivos procesados)
 RAW_DIR = BASE_DIR / "data" / "raw"
 DATA_DIR = BASE_DIR / "data"
 

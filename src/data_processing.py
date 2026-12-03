@@ -1,8 +1,9 @@
 """
-SIDECAN v2 — Módulo de Limpieza y Preparación Multiespecie
-==========================================================
-Extiende el módulo original para conservar TODAS las especies en situación
-de calle (STRAY) y preparar el catálogo completo de servicios veterinarios.
+SIDECAN — Módulo de Limpieza y Preparación Multiespecie
+=======================================================
+Limpia y estandariza los registros del refugio de animales en situación de calle
+(STRAY) para todas las especies y construye el directorio unificado de servicios
+veterinarios.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ import os
 import numpy as np
 import pandas as pd
 
-# Límites geográficos (Bounding Box) ampliados para Long Beach y entorno inmediato
+# Límites geográficos (Bounding Box) para Long Beach y entorno inmediato
 BBOX_LAT = (33.70, 33.90)
 BBOX_LON = (-118.25, -118.00)
 
@@ -93,7 +94,7 @@ def limpiar_dataset_refugio_multiespecie(ruta_csv: str, en_espanol: bool = True)
     """
     df_raw = pd.read_csv(ruta_csv, low_memory=False)
 
-    # 1. Filtro base: todos los animales en situación de calle (sin restringir solo a DOG/CAT)
+    # 1. Filtro base: todos los animales en situación de calle
     df = df_raw[df_raw["Intake Type"] == "STRAY"].copy()
     df["Animal Type"] = df["Animal Type"].astype(str).str.strip().str.upper()
 
