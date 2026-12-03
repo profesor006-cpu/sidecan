@@ -177,6 +177,11 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
                 background-repeat: repeat;
                 color: {paleta["text"]};
             }}
+            .block-container {{ 
+            max-width: 100% !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
+            }}
             .stApp label, .stApp p, .stApp span, .stMarkdown {{
             color: {paleta["text"]};
             }}
@@ -506,8 +511,11 @@ def _color_zona_mapa(row: pd.Series, criterio_color: str) -> tuple[str, str]:
     return color, str(row["nivel_prioridad"])
 
 
-def construir_leyenda_mapa_html(criterio_color: str = "Índice de Prioridad (0–100)") -> str:
-    """Genera una leyenda HTML fija en el mapa con estética pastel."""
+def construir_leyenda_mapa_html(
+    criterio_color: str,
+    resumen_servicios: dict[str, int],
+) -> str:
+    """Presenta los conteos de servicios visibles en Long Beach y la simbología en dos cuadros separados."""
     if criterio_color.startswith("Cobertura"):
         bloque_zonas = (
             "<div style='font-weight:700;margin-bottom:3px;color:#5C677D;'>Zonas (Cobertura Vet.)</div>"
@@ -520,33 +528,71 @@ def construir_leyenda_mapa_html(criterio_color: str = "Índice de Prioridad (0�
             "<div>❤️ Alta (≥50) · 🧡 Media (35–50) · 💚 Baja (&lt;35)</div>"
         )
 
+    bloque_resumen = f"""
+        <div style="font-weight:700;margin-bottom:5px;color:#5C677D;grid-column:1 / -1;">
+            Resumen operativo · Servicios visibles en Long Beach
+        </div>
+        <div style="grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
+            <div style="background:#F4FBF9;border:1px solid #D8E2DC;border-radius:10px;padding:8px;">
+                🏥 <b>Veterinarias</b><br>
+                <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["clinicas"]}</span>
+            </div>
+            <div style="background:#F4FBF9;border:1px solid #D8E2DC;border-radius:10px;padding:8px;">
+                🤝 <b>ONG / Sin fines de lucro</b><br>
+                <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["ongs"]}</span>
+            </div>
+            <div style="background:#F4FBF9;border:1px solid #D8E2DC;border-radius:10px;padding:8px;">
+                🚐 <b>Unidades móviles</b><br>
+                <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["moviles"]}</span>
+            </div>
+        </div>
+    """.strip()
+
     return f"""
-    <div style="
-        position: relative;
-        background: rgba(255, 253, 249, 0.95);
-        color: #3D405B;
-        border: 1px solid #D8E2DC;
-        border-radius: 14px;
-        padding: 10px 14px;
-        font-family: sans-serif;
-        font-size: 11.5px;
-        line-height: 1.45;
-        width: 100%;
-        box-sizing: border-box;
-        margin-top: 12px;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 4px 14px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.04);
-    ">
-        <div style="font-weight:700;margin-bottom:5px;color:#5C677D;grid-column:1 / -1;">Servicios Veterinarios</div>
-        <div><span style="color:#729EA1;">✚</span> <b>Clínica Veterinaria</b> (Azul: LB · Celeste: Afueras)</div>
-        <div><span style="color:#84A59D;">♥</span> <b>ONG / Sin Fines de Lucro</b> (Verde: subsidiada)</div>
-        <div><span style="color:#F28482;">🚑</span> <b>Unidad Móvil</b> (Coral: atención móvil)</div>
-        <hr style="border:none;border-top:1px solid #E2ECE9;margin:6px 0;grid-column:1 / -1;">
-        {bloque_zonas}
+    <div style="display:flex;flex-direction:column;gap:12px;width:100%;margin-top:12px;box-sizing:border-box;">
+        <div style="
+            background:rgba(255,253,249,0.95);
+            color:#3D405B;
+            border:1px solid #D8E2DC;
+            border-radius:14px;
+            padding:10px 14px;
+            font-family:sans-serif;
+            font-size:11.5px;
+            line-height:1.45;
+            width:100%;
+            box-sizing:border-box;
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+            gap:4px 14px;
+            box-shadow:0 4px 12px rgba(0,0,0,0.04);
+        ">
+            {bloque_resumen}
+        </div>
+        <div style="
+            background:rgba(255,253,249,0.95);
+            color:#3D405B;
+            border:1px solid #D8E2DC;
+            border-radius:14px;
+            padding:10px 14px;
+            font-family:sans-serif;
+            font-size:11.5px;
+            line-height:1.45;
+            width:100%;
+            box-sizing:border-box;
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+            gap:4px 14px;
+            box-shadow:0 4px 12px rgba(0,0,0,0.04);
+        ">
+            <div style="font-weight:700;margin-bottom:5px;color:#5C677D;grid-column:1 / -1;">Simbología del mapa</div>
+            <div><span style="color:#729EA1;">✚</span> <b>Clínica Veterinaria</b> (Azul: LB · Celeste: Afueras)</div>
+            <div><span style="color:#84A59D;">♥</span> <b>ONG / Sin Fines de Lucro</b> (Verde: subsidiada)</div>
+            <div><span style="color:#F28482;">🚑</span> <b>Unidad Móvil</b> (Coral: atención móvil)</div>
+            <hr style="border:none;border-top:1px solid #E2ECE9;margin:6px 0;grid-column:1 / -1;">
+            {bloque_zonas}
+        </div>
     </div>
-    """
+    """.strip()
 
 
 def construir_mapa_folium(
@@ -795,8 +841,9 @@ def construir_mapa_folium(
             if conteos_cat.get(cat, 0) > 0:
                 grupo.add_to(mapa)
 
-    # Añadir interruptor nativo de capas
-    folium.LayerControl(collapsed=True).add_to(mapa)
+    # Añadir interruptor nativo de capas, pero solo si el mapa base es OpenStreetMap (no Esri)
+    if tiles == "OpenStreetMap":
+        folium.LayerControl(collapsed=True).add_to(mapa)
     return mapa
 
 
@@ -1088,6 +1135,16 @@ def main_ui() -> None:
                 ver_moviles=ver_moviles,
                 incluir_afueras=ver_afueras,
             )
+            servicios_lb_resumen = (
+                df_servicios_mapa.loc[df_servicios_mapa["ambito"] == "Long Beach"]
+                if ver_servicios
+                else df_servicios_mapa.iloc[0:0]
+            )
+            resumen_servicios = {
+                "clinicas": int((servicios_lb_resumen["categoria_servicio"] == "Clínica Veterinaria").sum()),
+                "ongs": int((servicios_lb_resumen["categoria_servicio"] == "ONG / Sin Fines de Lucro").sum()),
+                "moviles": int((servicios_lb_resumen["categoria_servicio"] == "Unidad Móvil").sum()),
+            }
             st.caption(f"Mostrando **{len(df_servicios_mapa)}** servicios veterinarios")
 
             ver_zonas = st.toggle("Capa 3: Vista de Zonas", value=True)
@@ -1160,7 +1217,7 @@ def main_ui() -> None:
         with col_ctrl:
             st.download_button(
                 "📥 Exportar HTML",
-                data=(mapa_html + construir_leyenda_mapa_html(criterio_color)).encode("utf-8"),
+                data=(mapa_html + construir_leyenda_mapa_html(criterio_color, resumen_servicios)).encode("utf-8"),
                 file_name="sidecan_mapa_interactivo.html",
                 mime="text/html",
                 width="stretch",
@@ -1172,7 +1229,7 @@ def main_ui() -> None:
             else:
                 components.html(mapa_html, height=540, scrolling=False)
                 st.markdown(
-                    construir_leyenda_mapa_html(criterio_color),
+                    construir_leyenda_mapa_html(criterio_color, resumen_servicios),
                     unsafe_allow_html=True,
                 )
 
@@ -1315,6 +1372,7 @@ def main_ui() -> None:
                     labels={"total_casos": "Rescates Filtrados", "codigo_postal": "Zona ZIP", "estado_cobertura": "Estado"},
                     hover_data=["sedes_fisicas", "ongs", "unidades_moviles", "distancia_media_km", "casos_por_sede"],
                 )
+                fig_zip_cob.update_layout(title_font_size=15.5)
                 st.plotly_chart(estilizar_plotly(fig_zip_cob, paleta, altura=400), width="stretch")
 
         st.markdown("#### Detalle por Distrito, Zona (ZIP) y Municipios Periféricos")
