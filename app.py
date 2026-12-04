@@ -24,7 +24,6 @@ if str(BASE_DIR) not in sys.path:
 from src.analisis_espacial import (
     calcular_ranking_cuadrantes,
     calcular_ranking_zip,
-    recalcular_distancias_animales,
 )
 import main as pipeline
 
@@ -34,6 +33,7 @@ from ui.data_loader import (
     aplicar_filtros,
     cargar_datos_app,
     datos_procesados_disponibles,
+    obtener_bases_con_distancia,
 )
 from ui.header import render_header, render_kpis
 from ui.map_builder import (  # noqa: F401 (re-exportados para pruebas e importaciones externas)
@@ -62,7 +62,7 @@ def main_ui() -> None:
     # Si faltan datasets procesados, ofrece ejecutar el pipeline directamente desde la UI
     if not datos_procesados_disponibles():
         st.title("🐾 SIDECAN")
-        st.warning("No se encontraron los archivos procesados en `SIDECAN/data/`.")
+        st.warning("No se encontraron los archivos procesados en `data/`.")
         if st.button("Generar datasets multiespecie ahora", type="primary"):
             with st.spinner("Ejecutando limpieza multiespecie..."):
                 pipeline.main()
@@ -98,12 +98,10 @@ def main_ui() -> None:
     pesos = filtros["pesos"]
 
     # ==================== FILTRADO DINÁMICO ====================
-    df_esp_f = aplicar_filtros(df_esp_all, especies_sel, rango_anios, canales, condicion, estado_repro, busqueda)
-    df_demo_f = aplicar_filtros(df_demo_all, especies_sel, rango_anios, canales, condicion, estado_repro, busqueda)
-
-    # Recalcula distancias Haversine en vivo si se incluye la periferia en el cálculo
-    if incluir_periferia_dist and not df_esp_f.empty:
-        df_esp_f = recalcular_distancias_animales(df_esp_f, df_dir_vet, incluir_periferia=True)
+    # Recalcula distancias y sincroniza clínica más cercana ANTES de aplicar búsqueda textual
+    df_esp_base, df_demo_base = obtener_bases_con_distancia(incluir_periferia_dist)
+    df_esp_f = aplicar_filtros(df_esp_base, especies_sel, rango_anios, canales, condicion, estado_repro, busqueda)
+    df_demo_f = aplicar_filtros(df_demo_base, especies_sel, rango_anios, canales, condicion, estado_repro, busqueda)
 
     df_clinicas_ranking = (
         df_dir_vet[df_dir_vet["es_sede_fisica"]].copy()
@@ -114,8 +112,8 @@ def main_ui() -> None:
     # ==================== HEADER Y KPIs ====================
     render_header(df_demo_f, df_esp_f, df_dir_vet, especies_sel)
 
-    if df_demo_f.empty:
-        st.warning("Ningún registro coincide con los filtros actuales. Selecciona al menos una especie o ajusta los filtros.")
+    if df_demo_f.empty and df_esp_f.empty:
+        st.warning("Ningún registro coincide con los filtros actuales. Selecciona al menos una especie y un canal, o ajusta los filtros.")
         return
 
     render_kpis(df_demo_f, df_demo_all, df_esp_f)
@@ -143,7 +141,7 @@ def main_ui() -> None:
 
     # -------------------- COBERTURA Y DESIERTOS --------------------
     with tab_cobertura:
-        render_tab_cobertura(df_esp_f, df_dir_vet, paleta)
+        render_tab_cobertura(df_esp_f, df_dir_vet, paleta, incluir_periferia_dist=incluir_periferia_dist)
 
     # --------------------  RANKING ZONAL --------------------
     with tab_rank:
@@ -151,7 +149,7 @@ def main_ui() -> None:
 
     # --------------------ESTADÍSTICAS Y SALUD --------------------
     with tab_eda:
-        render_tab_estadisticas(df_demo_f, df_esp_f, especies_sel, paleta)
+        render_tab_estadisticas(df_demo_f, df_esp_f, especies_sel, paleta, rango_anios=rango_anios)
 
     # --------------------  VISUALIZACIONES GENERADAS --------------------
     with tab_visualizaciones:

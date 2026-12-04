@@ -14,16 +14,16 @@ import pandas as pd
 from ui.config import COLOR_NIVEL, ESTILO_SERVICIO_VET
 
 
-def _color_indice(nivel: object, indice: float) -> str:
+def _color_indice(nivel: object, indice: float, umbral_alto: float = 50.0) -> str:
     """Devuelve el color hexadecimal del semáforo de prioridad."""
     texto = str(nivel)
     if texto in COLOR_NIVEL:
         return COLOR_NIVEL[texto]
-    if indice >= 50.0:
-        return "#EF4444"
+    if indice >= umbral_alto:
+        return COLOR_NIVEL["Alta (Roja)"]
     if indice >= 35.0:
-        return "#F59E0B"
-    return "#10B981"
+        return COLOR_NIVEL["Media (Amarilla)"]
+    return COLOR_NIVEL["Baja (Verde)"]
 
 
 def filtrar_servicios_veterinarios_mapa(
@@ -85,29 +85,57 @@ def _color_zona_mapa(row: pd.Series, criterio_color: str) -> tuple[str, str]:
     return color, str(row["nivel_prioridad"])
 
 
-# nueva seccion anadida genera un resumen de lo que se muestra en el mapa a modo de tener un resumen de puntos activos y de interes 
 def construir_leyenda_mapa_html(
     criterio_color: str = "Índice de Prioridad (0–100)",
     resumen_servicios: dict[str, int] | None = None,
     modo_oscuro: bool = False,
+    modo_zona: str = "Zonas por Código Postal (Polígonos ZIP)",
+    titulo_resumen: str = "Resumen operativo · Servicios visibles en Long Beach",
 ) -> str:
-    """Genera el resumen operativo y la leyenda HTML externa al mapa."""
-    fondo_tarjeta_servicio = "#E5E7EB" if modo_oscuro else "#BDF5DDFF"
-    borde_tarjeta_servicio = "#D1D5DB" if modo_oscuro else "#9EF0CDFF"
+    """Genera el resumen operativo y la leyenda HTML externa adaptados al tema y modo de zona."""
+    if modo_oscuro:
+        fondo_caja = "rgba(37,38,56,0.96)"
+        borde_caja = "#4A4E69"
+        texto_caja = "#F5EBE0"
+        titulo_caja = "#C9ADA7"
+        fondo_tarjeta_servicio = "#2E3047"
+        borde_tarjeta_servicio = "#4A4E69"
+        color_valor_tarjeta = "#F5EBE0"
+        color_sep = "#4A4E69"
+    else:
+        fondo_caja = "rgba(255,253,249,0.96)"
+        borde_caja = "#9EF0CDFF"
+        texto_caja = "#3D405B"
+        titulo_caja = "#5C677D"
+        fondo_tarjeta_servicio = "#BDF5DDFF"
+        borde_tarjeta_servicio = "#9EF0CDFF"
+        color_valor_tarjeta = "#1B4332"
+        color_sep = "#E2ECE9"
 
     if criterio_color.startswith("Cobertura"):
-        bloque_zonas = (
-            "<div style='font-weight:700;margin-bottom:3px;color:#5C677D;'>Zonas (Cobertura Vet.)</div>"
-            "<div>🔴 <b>Desierto</b> (0 sedes) · 🟠 Crítica (1–2)</div>"
-            "<div>🔵 Moderada (3–4) · 🟢 Alta (5+)</div>"
-        )
+        if modo_zona.startswith("Cuadrantes"):
+            bloque_zonas = (
+                f"<div style='font-weight:700;margin-bottom:3px;color:{titulo_caja};'>Zonas (Distancia a clínica)</div>"
+                "<div>🔴 <b>Aislada</b> (≥2.0 km) · 🟠 Media (1.2–2.0 km)</div>"
+                "<div>🟢 Cubierta (&lt;1.2 km)</div>"
+            )
+        else:
+            bloque_zonas = (
+                f"<div style='font-weight:700;margin-bottom:3px;color:{titulo_caja};'>Zonas (Cobertura Vet. ZIP)</div>"
+                "<div>🔴 <b>Desierto</b> (0 sedes) · 🟠 Crítica (1–2)</div>"
+                "<div>🔵 Moderada (3–4) · 🟢 Alta (5+)</div>"
+            )
     else:
+        if modo_zona.startswith("Cuadrantes"):
+            lbl_alta, lbl_media = "Alta (≥50)", "Media (35–50)"
+        else:
+            lbl_alta, lbl_media = "Alta (≥55)", "Media (35–55)"
         bloque_zonas = (
             "<div style='grid-column:1 / -1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;'>"
-            "<div style='font-weight:700;color:#5C677D;white-space:nowrap;'>Zonas / Índice Prioridad</div>"
-            "<div style='white-space:nowrap;'>❤️ Alta (≥50)</div>"
-            "<div style='white-space:nowrap;'>🧡 Media (35–50)</div>"
-            "<div style='white-space:nowrap;'>💚 Baja (&lt;35)</div>"
+            f"<div style='font-weight:700;color:{titulo_caja};white-space:nowrap;'>Zonas / Índice Prioridad</div>"
+            f"<div style='white-space:nowrap;'>🔴 {lbl_alta}</div>"
+            f"<div style='white-space:nowrap;'>🟡 {lbl_media}</div>"
+            "<div style='white-space:nowrap;'>🟢 Baja (&lt;35)</div>"
             "</div>"
         )
 
@@ -115,9 +143,9 @@ def construir_leyenda_mapa_html(
     if resumen_servicios is not None:
         bloque_resumen = f"""
         <div style="
-            background:rgba(255,253,249,0.95);
-            color:#3D405B;
-            border:1px solid #D8E2DC;
+            background:{fondo_caja};
+            color:{texto_caja};
+            border:1px solid {borde_caja};
             border-radius:14px;
             padding:10px 14px;
             font-family:sans-serif;
@@ -130,21 +158,21 @@ def construir_leyenda_mapa_html(
             gap:4px 14px;
             box-shadow:0 4px 12px rgba(0,0,0,0.04);
         ">
-            <div style="font-weight:700;margin-bottom:5px;color:#5C677D;grid-column:1 / -1;">
-                Resumen operativo · Servicios visibles en Long Beach
+            <div style="font-weight:700;margin-bottom:5px;color:{titulo_caja};grid-column:1 / -1;">
+                {html.escape(titulo_resumen)}
             </div>
             <div style="grid-column:1 / -1;display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;">
                 <div style="background:{fondo_tarjeta_servicio};border:1px solid {borde_tarjeta_servicio};border-radius:10px;padding:8px;">
                     🏥 <b>Veterinarias</b><br>
-                    <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["clinicas"]}</span>
+                    <span style="font-size:20px;font-weight:700;color:{color_valor_tarjeta}">{resumen_servicios["clinicas"]}</span>
                 </div>
                 <div style="background:{fondo_tarjeta_servicio};border:1px solid {borde_tarjeta_servicio};border-radius:10px;padding:8px;">
                     🤝 <b>ONG / Sin fines de lucro</b><br>
-                    <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["ongs"]}</span>
+                    <span style="font-size:20px;font-weight:700;color:{color_valor_tarjeta}">{resumen_servicios["ongs"]}</span>
                 </div>
                 <div style="background:{fondo_tarjeta_servicio};border:1px solid {borde_tarjeta_servicio};border-radius:10px;padding:8px;">
                     🚐 <b>Unidades móviles</b><br>
-                    <span style="font-size:20px;font-weight:700;color:#1B4332">{resumen_servicios["moviles"]}</span>
+                    <span style="font-size:20px;font-weight:700;color:{color_valor_tarjeta}">{resumen_servicios["moviles"]}</span>
                 </div>
             </div>
         </div>
@@ -152,11 +180,11 @@ def construir_leyenda_mapa_html(
 
     return f"""
     <div style="display:flex;flex-direction:column;gap:12px;width:100%;margin-top:12px;box-sizing:border-box;">
-        {bloque_resumen} 
+        {bloque_resumen}
         <div style="
-            background:rgba(255,253,249,0.95);
-            color:#3D405B;
-            border:1px solid #9EF0CDFF;
+            background:{fondo_caja};
+            color:{texto_caja};
+            border:1px solid {borde_caja};
             border-radius:14px;
             padding:10px 14px;
             font-family:sans-serif;
@@ -169,11 +197,11 @@ def construir_leyenda_mapa_html(
             gap:4px 14px;
             box-shadow:0 4px 12px rgba(0,0,0,0.04);
         ">
-            <div style="font-weight:700;margin-bottom:5px;color:#5C677D;grid-column:1 / -1;">Simbología del mapa</div>
+            <div style="font-weight:700;margin-bottom:5px;color:{titulo_caja};grid-column:1 / -1;">Simbología del mapa</div>
             <div><span style="color:#729EA1;">✚</span> <b>Clínica Veterinaria</b> (Azul: LB · Celeste: Afueras)</div>
             <div><span style="color:#84A59D;">♥</span> <b>ONG / Sin Fines de Lucro</b> (Verde: subsidiada)</div>
             <div><span style="color:#F28482;">🚑</span> <b>Unidad Móvil</b> (Coral: atención móvil)</div>
-            <hr style="border:none;border-top:1px solid #E2ECE9;margin:6px 0;grid-column:1 / -1;">
+            <hr style="border:none;border-top:1px solid {color_sep};margin:6px 0;grid-column:1 / -1;">
             {bloque_zonas}
         </div>
     </div>
@@ -307,14 +335,14 @@ def _agregar_capa_zonas(
                 folium.Marker(
                     location=[float(row["lat_centro"]), float(row["lon_centro"])],
                     icon=folium.DivIcon(
-                        icon_size=(90, 22),
-                        icon_anchor=(45, 11),
+                        icon_size=(115, 24),
+                        icon_anchor=(57, 12),
                         html=(
-                            f"<div style='background:rgba(255,253,249,0.92);color:#3D405B;"
+                            f"<div style='background:rgba(255,253,249,0.94);color:#3D405B;"
                             f"border:1.5px solid {color};border-radius:6px;padding:2px 6px;"
                             f"font-size:10.5px;font-weight:700;text-align:center;white-space:nowrap;"
                             f"box-shadow:0 2px 5px rgba(0,0,0,0.12);'>"
-                            f"ZIP {int(row['ranking'])} {html.escape(z_id)}</div>"
+                            f"#{int(row['ranking'])} · {html.escape(z_id)}</div>"
                         ),
                     ),
                 ).add_to(capa_zonas)
@@ -432,6 +460,106 @@ def _agregar_capa_servicios(mapa: folium.Map, df_clinicas: pd.DataFrame) -> None
             grupo.add_to(mapa)
 
 
+def _inyectar_proteccion_visibilidad_mapa(mapa: folium.Map) -> None:
+    """
+    Protege el inicializado de Leaflet/HeatMap cuando el iframe se monta dentro de
+    una pestaña oculta (0x0 px) y fuerza invalidateSize al volver a ser visible.
+    """
+    guard_heatmap = folium.Element(
+        """
+        <script>
+        (function() {
+            if (window.L && L.HeatLayer && L.HeatLayer.prototype && !L.HeatLayer.prototype._sidecanPatched) {
+                var origRedraw = L.HeatLayer.prototype._redraw;
+                L.HeatLayer.prototype._redraw = function() {
+                    if (!this._map || !this._canvas) {
+                        return;
+                    }
+                    var sz = this._map.getSize ? this._map.getSize() : {x: 0, y: 0};
+                    if (sz.x <= 0 || sz.y <= 0 || this._canvas.width <= 0 || this._canvas.height <= 0) {
+                        return;
+                    }
+                    if (this._heat && (this._heat._width <= 0 || this._heat._height <= 0)) {
+                        return;
+                    }
+                    return origRedraw.apply(this, arguments);
+                };
+                L.HeatLayer.prototype._sidecanPatched = true;
+            }
+        })();
+        </script>
+        """
+    )
+    mapa.get_root().html.add_child(guard_heatmap)
+
+    map_name = mapa.get_name()
+    observer_visibilidad = folium.Element(
+        f"""
+        (function() {{
+            var initObserver = function() {{
+                var mapObj = window["{map_name}"];
+                if (!mapObj || typeof mapObj.getContainer !== "function") {{
+                    return;
+                }}
+                var container = mapObj.getContainer();
+                var lastW = container ? container.clientWidth : 0;
+                var lastH = container ? container.clientHeight : 0;
+                var refrescarMapa = function() {{
+                    if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) {{
+                        return;
+                    }}
+                    var w = container.clientWidth;
+                    var h = container.clientHeight;
+                    var cambio = (w !== lastW || h !== lastH);
+                    lastW = w;
+                    lastH = h;
+                    mapObj.invalidateSize({{animate: false, pan: false}});
+                    mapObj.eachLayer(function(layer) {{
+                        if (layer && layer._canvas && typeof layer._reset === "function") {{
+                            if (cambio || layer._canvas.width <= 0 || layer._canvas.height <= 0) {{
+                                layer._reset();
+                            }}
+                        }}
+                    }});
+                }};
+                if (typeof ResizeObserver !== "undefined" && container) {{
+                    var ro = new ResizeObserver(function() {{
+                        requestAnimationFrame(refrescarMapa);
+                    }});
+                    ro.observe(container);
+                    if (document.documentElement) {{
+                        ro.observe(document.documentElement);
+                    }}
+                }}
+                if (typeof IntersectionObserver !== "undefined" && container) {{
+                    var io = new IntersectionObserver(function(entries) {{
+                        if (entries.some(function(entry) {{ return entry.isIntersecting; }})) {{
+                            requestAnimationFrame(refrescarMapa);
+                        }}
+                    }});
+                    io.observe(container);
+                }}
+                window.addEventListener("resize", function() {{
+                    requestAnimationFrame(refrescarMapa);
+                }});
+                document.addEventListener("visibilitychange", function() {{
+                    if (!document.hidden) {{
+                        requestAnimationFrame(refrescarMapa);
+                    }}
+                }});
+                requestAnimationFrame(refrescarMapa);
+            }};
+            if (document.readyState === "loading") {{
+                document.addEventListener("DOMContentLoaded", initObserver);
+            }} else {{
+                setTimeout(initObserver, 0);
+            }}
+        }})();
+        """
+    )
+    mapa.get_root().script.add_child(observer_visibilidad)
+
+
 def construir_mapa_folium(
     df_espacial: pd.DataFrame,
     df_clinicas: pd.DataFrame,
@@ -473,7 +601,36 @@ def construir_mapa_folium(
     if mostrar_clinicas and not df_clinicas.empty:
         _agregar_capa_servicios(mapa, df_clinicas)
 
-    # Control nativo de capas para activar/desactivar overlays en el visor, modificado para que solo openstreetmaps lo muestre, por razones de diseno
-    if(tiles == "OpenStreetMap"):
-        folium.LayerControl(collapsed=True).add_to(mapa)
+    # Control nativo de capas disponible en todos los estilos de mapa base
+    folium.LayerControl(collapsed=True).add_to(mapa)
+    _inyectar_proteccion_visibilidad_mapa(mapa)
     return mapa
+
+
+def exportar_mapa_html_completo(
+    mapa: folium.Map,
+    leyenda_html: str,
+    modo_oscuro: bool = False,
+) -> str:
+    """
+    Genera un documento HTML5 completo y autocontenido (con DOCTYPE, meta charset UTF-8
+    y sin avisos de Jupyter) combinando el mapa Folium y la leyenda operativa.
+    """
+    doc = mapa.get_root().render()
+    bg_page = "#1E1E2E" if modo_oscuro else "#F4FBF9"
+    estilo_export = (
+        f"<style>"
+        f"html, body {{ height: auto !important; min-height: 100%; overflow-y: auto !important; "
+        f"background: {bg_page}; margin: 0; padding: 0; font-family: sans-serif; }}"
+        f".folium-map {{ height: 72vh !important; min-height: 520px !important; }}"
+        f"</style>"
+    )
+    if "</head>" in doc:
+        doc = doc.replace("</head>", f"{estilo_export}</head>", 1)
+
+    bloque_leyenda = f"<div style='padding: 12px 18px 22px 18px;'>{leyenda_html}</div>"
+    if "</body>" in doc:
+        doc = doc.replace("</body>", f"{bloque_leyenda}</body>", 1)
+    else:
+        doc += bloque_leyenda
+    return doc

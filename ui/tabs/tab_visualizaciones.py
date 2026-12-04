@@ -14,7 +14,11 @@ def render_tab_visualizaciones(base_dir: Path) -> None:
     """Renderiza la galería de gráficos PNG generados en entregables_sic/."""
     st.markdown("### Galería de visualizaciones")
     st.caption(
-        "Gráficos complementarios del análisis espacial, las distancias y la prioridad zonal."
+        "Gráficos estáticos complementarios del análisis espacial, las distancias y la prioridad zonal."
+    )
+    st.info(
+        "Estas figuras son entregables estáticos globales generados por `main.py` sobre todas las "
+        "9 especies completas (2017–2026) y no cambian con los filtros de la barra lateral."
     )
 
     # Catálogo de imágenes estáticas generadas por el pipeline de visualizaciones
@@ -40,9 +44,9 @@ def render_tab_visualizaciones(base_dir: Path) -> None:
         ),
         (
             "fig4_ranking_prioridad.png",
-            "Ranking de prioridad zonal",
-            "Resume las zonas de mayor prioridad en cuadrantes y códigos postales, considerando "
-            "el índice zonal y la cobertura veterinaria.",
+            "Ranking de prioridad zonal (9 especies)",
+            "Resume las zonas de mayor prioridad en cuadrantes y códigos postales sobre todas las "
+            "especies (2017–2026), considerando el índice zonal y la cobertura veterinaria.",
         ),
     ]
     # Separa las figuras ya generadas de las pendientes por crear

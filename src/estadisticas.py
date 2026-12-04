@@ -10,6 +10,12 @@ from __future__ import annotations
 import math
 import numpy as np
 import pandas as pd
+from scipy.stats import fisher_exact
+
+try:
+    from src.data_processing import filtrar_registros_long_beach
+except ModuleNotFoundError:
+    from data_processing import filtrar_registros_long_beach
 
 # Nombres cortos de los 12 meses en español
 MESES_ES = {
@@ -35,6 +41,27 @@ def chi2_2x2(tabla: pd.DataFrame) -> tuple[float, float]:
     return chi2, p_valor
 
 
+def contraste_2x2_seguro(tabla: pd.DataFrame) -> tuple[float | None, float, str]:
+    """
+    Evalúa independencia en tablas 2x2 usando Chi² con corrección de Yates cuando todas
+    las frecuencias esperadas son >= 5, o prueba exacta de Fisher en muestras pequeñas.
+    """
+    obs = tabla.to_numpy(dtype=np.float64)
+    if obs.shape != (2, 2):
+        raise ValueError("Se requiere una tabla de contingencia 2x2.")
+    total = obs.sum()
+    if total == 0:
+        return 0.0, 1.0, "Chi² Yates"
+    filas = obs.sum(axis=1, keepdims=True)
+    cols = obs.sum(axis=0, keepdims=True)
+    esperado = (filas @ cols) / total
+    if float(np.min(esperado)) < 5.0:
+        _, p_val = fisher_exact(obs)
+        return None, float(p_val), "Fisher exacto (esp. < 5)"
+    chi2_val, p_val = chi2_2x2(tabla)
+    return chi2_val, p_val, "Chi² Yates"
+
+
 def agrupar_condicion_clinica(condicion: str) -> str:
     """Agrupa los códigos detallados de ingreso en categorías clínicas legibles."""
     c = str(condicion).strip().upper()
@@ -54,6 +81,8 @@ def agrupar_condicion_clinica(condicion: str) -> str:
         return "Feral / Conducta"
     if c == "AGED":
         return "Edad avanzada"
+    if c == "INTAKEEXAM":
+        return "Evaluación de ingreso"
     return "Otra / Reporte I/I"
 
 
@@ -67,22 +96,13 @@ def cargar_base_demografica(
     """
     df = pd.read_csv(ruta_animales, low_memory=False)
 
-    # Filtro estricto a Long Beach excluyendo direcciones explícitas de Cerritos
+    # Filtro estricto a Long Beach (incluyendo DISTRICT1-9) y excluyendo municipios limítrofes
     if solo_long_beach and "jurisdiccion" in df.columns:
-        df = df[df["jurisdiccion"].astype(str).str.strip().str.upper() == "LONG BEACH"].copy()
-        mask_cerritos = (
-            df["cruce_calle"]
-            .astype(str)
-            .str.contains(r"(?:,\s*CERRITOS|\bCERRITOS\s+CA|\bCERR\s+CA)", case=False, regex=True, na=False)
-            & ~df["cruce_calle"]
-            .astype(str)
-            .str.contains(r"LONG\s+BEACH", case=False, regex=True, na=False)
-        )
-        df = df.loc[~mask_cerritos].copy()
+        df = filtrar_registros_long_beach(df)
 
     for col in ("fecha_nacimiento", "fecha_ingreso", "fecha_salida"):
         if col in df.columns:
-            df[col] = pd.to_datetime(df[col], errors="coerce")
+            df[col] = pd.to_datetime(df[col], format="mixed", errors="coerce")
 
     if "edad_meses" not in df.columns:
         df["edad_meses"] = ((df["fecha_ingreso"] - df["fecha_nacimiento"]).dt.days / 30.4375).round(1)
@@ -94,7 +114,8 @@ def cargar_base_demografica(
 
     df["anio_ingreso"] = df["fecha_ingreso"].dt.year
     df["mes_ingreso"] = df["fecha_ingreso"].dt.month
-    df["trimestre"] = "T" + df["fecha_ingreso"].dt.quarter.astype(str)
+    q = df["fecha_ingreso"].dt.quarter.astype("Int64")
+    df["trimestre"] = np.where(q.notna(), "T" + q.astype(str), pd.NA)
     df["grupo_condicion"] = df["condicion_ingreso"].apply(agrupar_condicion_clinica)
     df["es_grave"] = df["condicion_ingreso"].isin(["ILL SEVERE", "INJURED SEVERE"]).astype(int)
     df["es_herido_o_enfermo"] = df["condicion_ingreso"].astype(str).str.startswith(("ILL", "INJURED")).astype(int)
@@ -117,7 +138,7 @@ def analizar_trazabilidad_clinica(df: pd.DataFrame) -> pd.DataFrame:
         estancia_mediana_dias=("duracion_estancia", "median"),
         tasa_supervivencia_pct=(
             "sobrevivio",
-            lambda s: float(s.mean() * 100.0) if s.notna().any() else 0.0,
+            lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan,
         ),
         pct_adopcion=("tipo_salida", lambda s: float((s == "ADOPTION").mean() * 100.0)),
         pct_eutanasia=("tipo_salida", lambda s: float((s == "EUTHANASIA").mean() * 100.0)),
@@ -131,12 +152,14 @@ def calcular_estadisticas_distancia_dinamicas(df_esp: pd.DataFrame) -> tuple[pd.
     if df_esp.empty:
         return pd.DataFrame(), pd.DataFrame()
 
-    # Agrupación en cuatro tramos de distancia hacia la clínica física más cercana
+    # Agrupación en cuatro tramos semiabiertos [a, b) de distancia hacia la clínica más cercana
     df = df_esp.copy()
     df["rango_distancia"] = pd.cut(
         df["distancia_clinica_km"],
-        bins=[-0.001, 0.75, 1.5, 2.5, 50.0],
-        labels=["< 0.75 km", "0.75 - 1.5 km", "1.5 - 2.5 km", "> 2.5 km"],
+        bins=[0.0, 0.75, 1.5, 2.5, np.inf],
+        right=False,
+        include_lowest=True,
+        labels=["< 0.75 km", "0.75 - 1.5 km", "1.5 - 2.5 km", "≥ 2.5 km"],
     )
     tabla = df.groupby("rango_distancia", observed=False, as_index=False).agg(
         total_casos=("id_canil", "count"),
@@ -146,9 +169,9 @@ def calcular_estadisticas_distancia_dinamicas(df_esp: pd.DataFrame) -> tuple[pd.
         tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
     ).round(2)
 
-    # Contraste Chi² entre los dos extremos geográficos (< 0.75 km vs > 2.5 km)
-    extremos = df[(df["distancia_clinica_km"] < 0.75) | (df["distancia_clinica_km"] > 2.5)].copy()
-    extremos["grupo_dist"] = np.where(extremos["distancia_clinica_km"] > 2.5, "> 2.5 km", "< 0.75 km")
+    # Contraste estadístico entre los dos extremos geográficos (< 0.75 km vs ≥ 2.5 km)
+    extremos = df[(df["distancia_clinica_km"] < 0.75) | (df["distancia_clinica_km"] >= 2.5)].copy()
+    extremos["grupo_dist"] = np.where(extremos["distancia_clinica_km"] >= 2.5, "≥ 2.5 km", "< 0.75 km")
 
     pruebas = []
     for col, nombre in [
@@ -160,15 +183,16 @@ def calcular_estadisticas_distancia_dinamicas(df_esp: pd.DataFrame) -> tuple[pd.
         sub = extremos.dropna(subset=[col])
         ct = pd.crosstab(sub["grupo_dist"], sub[col]) if not sub.empty else pd.DataFrame()
         if ct.shape == (2, 2):
-            chi2_val, p_val = chi2_2x2(ct)
+            chi2_val, p_val, metodo = contraste_2x2_seguro(ct)
             tasas = sub.groupby("grupo_dist")[col].mean() * 100.0
             pruebas.append({
                 "Indicador": nombre,
                 "< 0.75 km (%)": round(float(tasas.get("< 0.75 km", np.nan)), 2),
-                "> 2.5 km (%)": round(float(tasas.get("> 2.5 km", np.nan)), 2),
-                "Diferencia (pp)": round(float(tasas.get("> 2.5 km", 0) - tasas.get("< 0.75 km", 0)), 2),
-                "Chi²": round(chi2_val, 2),
+                "≥ 2.5 km (%)": round(float(tasas.get("≥ 2.5 km", np.nan)), 2),
+                "Diferencia (pp)": round(float(tasas.get("≥ 2.5 km", 0) - tasas.get("< 0.75 km", 0)), 2),
+                "Estadístico": f"{chi2_val:.2f}" if chi2_val is not None else "N/A",
                 "p-valor": f"{p_val:.2e}",
+                "Método": metodo,
             })
     return tabla, pd.DataFrame(pruebas)
 
@@ -190,12 +214,17 @@ def calcular_field_vs_otc_seguro(df_demo: pd.DataFrame) -> tuple[pd.DataFrame, p
         tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
     ).round(2)
 
-    # Pruebas de independencia Chi² 2x2 para validar diferencias entre FIELD y OTC
+    # Pruebas de independencia 2x2 (Chi² Yates o Fisher exacto en muestras pequeñas)
     pruebas = []
     for col, nombre in [("es_grave", "Cuadros graves"), ("es_vulnerable", "Vulnerabilidad clínica"), ("sobrevivio", "Supervivencia")]:
         sub = fo.dropna(subset=[col])
         ct = pd.crosstab(sub["subtipo_ingreso"], sub[col]) if not sub.empty else pd.DataFrame()
         if ct.shape == (2, 2):
-            chi2_val, p_val = chi2_2x2(ct)
-            pruebas.append({"Contraste FIELD vs OTC": nombre, "Chi²": round(chi2_val, 2), "p-valor": f"{p_val:.2e}"})
+            chi2_val, p_val, metodo = contraste_2x2_seguro(ct)
+            pruebas.append({
+                "Contraste FIELD vs OTC": nombre,
+                "Estadístico": f"{chi2_val:.2f}" if chi2_val is not None else "N/A",
+                "p-valor": f"{p_val:.2e}",
+                "Método": metodo,
+            })
     return resumen, pd.DataFrame(pruebas)

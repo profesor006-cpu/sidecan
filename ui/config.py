@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from src.analisis_espacial import ESTADOS_COBERTURA_ZIP
+
 # Raíz del proyecto (dos niveles arriba de ui/config.py) y carpeta de datos procesados
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
@@ -13,11 +15,19 @@ DATA_DIR = BASE_DIR / "data"
 # Especies seleccionadas por defecto al iniciar la aplicación
 ESPECIES_INICIALES = ["Perro (DOG)", "Gato (CAT)"]
 
-# Paleta semafórica para los tres niveles de prioridad zonal
+# Paleta semafórica unificada para los tres niveles de prioridad zonal
 COLOR_NIVEL = {
-    "Alta (Roja)": "#F4A261",
-    "Media (Amarilla)": "#E9C46A",
-    "Baja (Verde)": "#76C893",
+    "Alta (Roja)": "#DC2626",
+    "Media (Amarilla)": "#F59E0B",
+    "Baja (Verde)": "#16A34A",
+}
+
+# Mapa de colores canónico para cobertura por ZIP (compartido con src.analisis_espacial)
+COLOR_COBERTURA_ZIP = {
+    ESTADOS_COBERTURA_ZIP["desierto"]: "#DC2626",
+    ESTADOS_COBERTURA_ZIP["critica"]: "#F59E0B",
+    ESTADOS_COBERTURA_ZIP["moderada"]: "#3B82F6",
+    ESTADOS_COBERTURA_ZIP["alta"]: "#10B981",
 }
 
 # Configuración visual de iconos FontAwesome y descripciones por tipo de servicio y ámbito

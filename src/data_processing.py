@@ -87,6 +87,49 @@ RENOMBRAR_VET_LB_ES = {
 }
 
 
+def parsear_booleano_serie(serie: pd.Series) -> pd.Series:
+    """Convierte de forma segura booleanos, números o cadenas ('True'/'False') sin usar astype(bool)."""
+    if pd.api.types.is_bool_dtype(serie):
+        return serie.fillna(False)
+    valores_true = {"true", "1", "1.0", "yes", "si", "sí", "t", "y"}
+    return serie.astype(str).str.strip().str.lower().isin(valores_true)
+
+
+def corregir_nombre_clinicas_lb(df: pd.DataFrame) -> pd.DataFrame:
+    """Corrige registros municipales con nombre comercial y propietario invertidos."""
+    df_out = df.copy()
+    col_com = "nombre_comercial" if "nombre_comercial" in df_out.columns else "dba"
+    col_prop = "nombre_propietario" if "nombre_propietario" in df_out.columns else "owner name"
+    if col_com in df_out.columns and col_prop in df_out.columns:
+        mask_gentle = df_out[col_prop].astype(str).str.upper().str.contains("GENTLE CARE PET CLINIC", na=False)
+        df_out.loc[mask_gentle, col_com] = "GENTLE CARE PET CLINIC"
+    return df_out
+
+
+def filtrar_registros_long_beach(df: pd.DataFrame) -> pd.DataFrame:
+    """Conserva únicamente registros de Long Beach (incluyendo DISTRICT1–9) y excluye municipios vecinos."""
+    if df.empty or "jurisdiccion" not in df.columns:
+        return df.copy()
+
+    jur = df["jurisdiccion"].astype(str).str.strip().str.upper()
+    mask_lb = (jur == "LONG BEACH") | jur.str.match(r"^DISTRICT\s*[1-9]$", na=False)
+    df_lb = df.loc[mask_lb].copy()
+
+    if "cruce_calle" in df_lb.columns:
+        cruce = df_lb["cruce_calle"].astype(str)
+        patron_vecino = (
+            r"(?:,\s*CERRITOS|\bCERRITOS\s+CA|\bCERR\s+CA|"
+            r"\bSIGNAL\s+HILL\b|\bLOS\s+ALAMITOS\b|\bSEAL\s+BEACH\b|\bLAKEWOOD\b|\b907\d{2}\b)"
+        )
+        mask_vecino = (
+            cruce.str.contains(patron_vecino, case=False, regex=True, na=False)
+            & ~cruce.str.contains(r"LONG\s+BEACH|\b908\d{2}\b", case=False, regex=True, na=False)
+        )
+        df_lb = df_lb.loc[~mask_vecino].copy()
+
+    return df_lb
+
+
 def limpiar_dataset_refugio_multiespecie(ruta_csv: str, en_espanol: bool = True) -> pd.DataFrame:
     """
     Limpia el historial del refugio conservando TODAS las especies animales
@@ -104,7 +147,7 @@ def limpiar_dataset_refugio_multiespecie(ruta_csv: str, en_espanol: bool = True)
 
     # 3. Parseo estricto y coherencia de fechas
     for col in ["DOB", "Intake Date", "Outcome Date"]:
-        df[col] = pd.to_datetime(df[col], errors="coerce")
+        df[col] = pd.to_datetime(df[col], format="mixed", errors="coerce")
 
     # Conservar serie histórica sistemática desde 2017
     df = df[df["Intake Date"] >= "2017-01-01"].copy()
@@ -162,7 +205,7 @@ def limpiar_dataset_refugio_multiespecie(ruta_csv: str, en_espanol: bool = True)
         df["outcome_is_dead"], 0.0,
         np.where(df["outcome_is_alive"] & df["Outcome Type"].notna(), 1.0, np.nan),
     )
-    df["was_outcome_alive"] = df["was_outcome_alive"].fillna(0).astype(int)
+    df["was_outcome_alive"] = np.where(df["sobrevivio"].notna(), df["sobrevivio"], 0).astype(int)
 
     # 8. Depuración geográfica dentro del bounding box regional
     df = df.dropna(subset=["latitude", "longitude"]).copy()
@@ -206,7 +249,8 @@ def limpiar_dataset_refugio_multiespecie(ruta_csv: str, en_espanol: bool = True)
 def preparar_veterinarias_long_beach(ruta_csv: str) -> pd.DataFrame:
     """Estandariza al esquema en español el padrón municipal de veterinarias de Long Beach."""
     df_raw = pd.read_csv(ruta_csv, low_memory=False)
-    return df_raw.rename(columns=RENOMBRAR_VET_LB_ES)
+    df_es = df_raw.rename(columns=RENOMBRAR_VET_LB_ES)
+    return corregir_nombre_clinicas_lb(df_es)
 
 
 def _haversine_matriz_km(
@@ -246,8 +290,7 @@ def construir_directorio_veterinario_completo(
     df_lb = df_lb.dropna(subset=["latitud", "longitud"]).copy()
 
     # Corrige el registro donde nombre_comercial y nombre_propietario venían invertidos
-    mask_gentle = df_lb["nombre_propietario"].astype(str).str.upper().str.contains("GENTLE CARE PET CLINIC", na=False)
-    df_lb.loc[mask_gentle, "nombre_comercial"] = "GENTLE CARE PET CLINIC"
+    df_lb = corregir_nombre_clinicas_lb(df_lb)
 
     df_lb["nombre_clinica"] = (
         df_lb["nombre_comercial"]
@@ -323,8 +366,23 @@ def construir_directorio_veterinario_completo(
     # Excluir instalaciones no aplicables a animales de compañía o ya curadas manualmente
     patron_excluir = r"Equine|Animal Care Contrl|Animal Removal|Los Angeles County Animal"
     df_usa = df_usa[~df_usa["name"].astype(str).str.contains(patron_excluir, case=False, regex=True, na=False)].copy()
+    # Normalizar erratas tipográficas conocidas y capitalización de redes
+    df_usa["name"] = (
+        df_usa["name"]
+        .astype(str)
+        .str.strip()
+        .str.replace(r"\bBanfirld\b", "Banfield", regex=True)
+        .str.replace(r"^Vca\b", "VCA", regex=True)
+    )
+    df_usa["_cp_norm"] = df_usa["postal_code"].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
+    df_usa["_name_norm"] = df_usa["name"].str.lower()
+    # Priorizar direcciones físicas frente a apartados postales (PO Box) al deduplicar por nombre+ZIP
+    df_usa["_es_pobox"] = df_usa["address"].astype(str).str.contains(r"\bP\.?\s*O\.?\s*Box\b", case=False, regex=True, na=False)
+    df_usa = df_usa.sort_values("_es_pobox", ascending=True)
+    df_usa = df_usa.drop_duplicates(subset=["_name_norm", "_cp_norm"], keep="first")
     df_usa = df_usa.drop_duplicates(subset=["name", "address"], keep="first")
     df_usa = df_usa.drop_duplicates(subset=["latitude", "longitude"], keep="first").copy()
+    df_usa = df_usa.drop(columns=["_cp_norm", "_name_norm", "_es_pobox"])
 
     # Deduplicar espacialmente (< 0.15 km) contra las sedes ya registradas en el padrón de Long Beach
     if not df_usa.empty and not bloque_lb.empty:
@@ -373,9 +431,16 @@ def construir_directorio_veterinario_completo(
     )
     bloque_extra["distrito_municipal"] = pd.to_numeric(bloque_extra["distrito_municipal"], errors="coerce")
     bloque_extra["num_empleados"] = pd.to_numeric(bloque_extra["num_empleados"], errors="coerce")
-    bloque_extra["es_sede_fisica"] = bloque_extra["es_sede_fisica"].astype(bool)
+    bloque_extra["es_sede_fisica"] = parsear_booleano_serie(bloque_extra["es_sede_fisica"])
 
     # Unificar los tres bloques manteniendo prioridad: Padrón LB > Catálogo periferia > USA
     directorio = pd.concat([bloque_lb, bloque_extra, bloque_usa], ignore_index=True)
+    directorio["telefono"] = (
+        directorio["telefono"]
+        .fillna("N/D")
+        .astype(str)
+        .str.strip()
+        .replace({"": "N/D", "nan": "N/D", "None": "N/D"})
+    )
     directorio = directorio.drop_duplicates(subset=["latitud", "longitud"], keep="first").reset_index(drop=True)
     return directorio

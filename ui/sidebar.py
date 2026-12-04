@@ -33,9 +33,9 @@ def render_sidebar(
         # Botones rápidos de selección de especies y selector multiespecie
         st.markdown("**Especies animales**")
         b_sp1, b_sp2 = st.columns(2)
-        if b_sp1.button("Perros y Gatos", use_container_width=True):
+        if b_sp1.button("Perros y Gatos", width="stretch"):
             st.session_state["especies_sel"] = default_inicial
-        if b_sp2.button("Todas", use_container_width=True):
+        if b_sp2.button("Todas", width="stretch"):
             st.session_state["especies_sel"] = especies_ordenadas
 
         especies_sel = st.multiselect(
@@ -48,7 +48,11 @@ def render_sidebar(
         # Controles temporales, canal de ingreso y condición clínica/reproductiva
         anio_min = int(df_demo_all["anio_ingreso"].min())
         anio_max = int(df_demo_all["anio_ingreso"].max())
-        rango_anios = st.slider("Rango de años", anio_min, anio_max, (anio_min, anio_max))
+        if anio_min < anio_max:
+            rango_anios = st.slider("Rango de años", anio_min, anio_max, (anio_min, anio_max))
+        else:
+            st.caption(f"Año disponible: **{anio_min}**")
+            rango_anios = (anio_min, anio_max)
 
         canales_disp = sorted(df_demo_all["subtipo_ingreso"].dropna().unique().tolist())
         canales = st.multiselect("Canal de ingreso", canales_disp, default=canales_disp)
@@ -78,6 +82,8 @@ def render_sidebar(
         w_dist = st.slider("w4 · Distancia a clínica", 0, 100, base_w[3], disabled=disabled_sliders)
 
         pesos = normalizar_pesos_desde_sliders(w_den, w_est, w_vul, w_dist)
+        if perfil == "Personalizado" and (w_den + w_est + w_vul + w_dist) == 0:
+            st.warning("La suma de pesos es 0; se aplican temporalmente los pesos oficiales (20/30/20/30).")
         st.caption(
             f"Pesos activos: Densidad **{pesos['densidad']*100:.0f}%** · "
             f"Sin esterilizar **{pesos['no_esterilizados']*100:.0f}%** · "

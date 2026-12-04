@@ -11,6 +11,19 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+try:
+    from src.data_processing import (
+        corregir_nombre_clinicas_lb,
+        filtrar_registros_long_beach,
+        parsear_booleano_serie,
+    )
+except ModuleNotFoundError:
+    from data_processing import (
+        corregir_nombre_clinicas_lb,
+        filtrar_registros_long_beach,
+        parsear_booleano_serie,
+    )
+
 # Pesos oficiales por defecto del Índice de Prioridad Zonal (suman 1.0)
 PESOS_POR_DEFECTO = {
     "densidad": 0.20,          # w1: volumen total de rescates en la zona
@@ -18,6 +31,24 @@ PESOS_POR_DEFECTO = {
     "vulnerables": 0.20,       # w3: gravedad/vulnerabilidad clínica al ingreso
     "distancia": 0.30,         # w4: aislamiento geográfico (km a sede física cercana)
 }
+
+# Umbrales oficiales de clasificación del semáforo de prioridad: [0, baja_max), [baja_max, media_max), [media_max, 100]
+UMBRALES_PRIORIDAD_CUAD = (35.0, 50.0)
+UMBRALES_PRIORIDAD_ZIP = (35.0, 55.0)
+
+# Etiquetas canónicas compartidas entre análisis espacial y gráficos de cobertura ZIP
+ESTADOS_COBERTURA_ZIP = {
+    "desierto": "🔴 Desierto Veterinario (0 sedes)",
+    "critica": "🟠 Cobertura Crítica (1–2)",
+    "moderada": "🟡 Cobertura Moderada (3–4)",
+    "alta": "🟢 Cobertura Alta (5+)",
+}
+
+
+def _normalizar_cp_serie(serie: pd.Series) -> pd.Series:
+    """Normaliza códigos postales a texto limpio sin '.0', preservando nulos como NaN."""
+    s = serie.astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
+    return s.replace({"": np.nan, "nan": np.nan, "None": np.nan, "<NA>": np.nan})
 
 
 def limpiar_coordenadas(
@@ -65,7 +96,7 @@ def cargar_y_preparar_datos(
         clinicas_ok["descripcion_licencia"].astype(str).str.strip().str.lower()
         != "mobile services - misc."
     )
-    clinicas_limpias = clinicas_ok.loc[filtro_fisicas].copy()
+    clinicas_limpias = corregir_nombre_clinicas_lb(clinicas_ok.loc[filtro_fisicas].copy())
     clinicas_limpias["nombre_clinica"] = (
         clinicas_limpias["nombre_comercial"]
         .fillna(clinicas_limpias["nombre_propietario"])
@@ -82,20 +113,9 @@ def cargar_y_preparar_datos(
         flag_mapa = animales_ok["es_coord_valida_mapa"].astype(str).str.lower() == "true"
         animales_ok = animales_ok.loc[flag_mapa].copy()
 
-    # Filtro estricto a Long Beach excluyendo direcciones de la ciudad vecina de Cerritos
+    # Filtro estricto a Long Beach (incluyendo DISTRICT1-9) y excluyendo municipios limítrofes
     if solo_long_beach and "jurisdiccion" in animales_ok.columns:
-        animales_ok = animales_ok[
-            animales_ok["jurisdiccion"].astype(str).str.strip().str.upper() == "LONG BEACH"
-        ].copy()
-        mask_cerritos_ciudad = (
-            animales_ok["cruce_calle"]
-            .astype(str)
-            .str.contains(r"(?:,\s*CERRITOS|\bCERRITOS\s+CA|\bCERR\s+CA)", case=False, regex=True, na=False)
-            & ~animales_ok["cruce_calle"]
-            .astype(str)
-            .str.contains(r"LONG\s+BEACH", case=False, regex=True, na=False)
-        )
-        animales_ok = animales_ok.loc[~mask_cerritos_ciudad].copy()
+        animales_ok = filtrar_registros_long_beach(animales_ok)
 
     animales_ok["codigo_postal_extraido"] = (
         animales_ok["cruce_calle"].astype(str).str.extract(r"\b(908\d{2})\b")
@@ -111,10 +131,20 @@ def calcular_distancia_minima_haversine(
     radio_tierra_km: float = 6371.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Calcula vectorizadamente en NumPy la distancia mínima (km) al servicio más cercano."""
-    lat1 = np.radians(np.asarray(lat_animales, dtype=np.float64))[:, np.newaxis]
-    lon1 = np.radians(np.asarray(lon_animales, dtype=np.float64))[:, np.newaxis]
-    lat2 = np.radians(np.asarray(lat_clinicas, dtype=np.float64))[np.newaxis, :]
-    lon2 = np.radians(np.asarray(lon_clinicas, dtype=np.float64))[np.newaxis, :]
+    lat_a = np.asarray(lat_animales, dtype=np.float64)
+    lon_a = np.asarray(lon_animales, dtype=np.float64)
+    lat_c = np.asarray(lat_clinicas, dtype=np.float64)
+    lon_c = np.asarray(lon_clinicas, dtype=np.float64)
+
+    if len(lat_a) == 0:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.int64)
+    if len(lat_c) == 0:
+        raise ValueError("Se requiere al menos una clínica con coordenadas válidas para calcular distancias.")
+
+    lat1 = np.radians(lat_a)[:, np.newaxis]
+    lon1 = np.radians(lon_a)[:, np.newaxis]
+    lat2 = np.radians(lat_c)[np.newaxis, :]
+    lon2 = np.radians(lon_c)[np.newaxis, :]
 
     dlat = lat2 - lat1
     dlon = lon2 - lon1
@@ -143,11 +173,13 @@ def min_max_norm(serie: pd.Series) -> pd.Series:
 
 
 def validar_pesos(pesos: dict) -> tuple[float, float, float, float]:
-    """Valida que los cuatro pesos existan y sumen 1.0."""
+    """Valida que los cuatro pesos existan, no sean negativos y sumen 1.0."""
     w1 = float(pesos["densidad"])
     w2 = float(pesos["no_esterilizados"])
     w3 = float(pesos["vulnerables"])
     w4 = float(pesos["distancia"])
+    if any(w < 0.0 for w in (w1, w2, w3, w4)):
+        raise ValueError("Los pesos no pueden ser negativos.")
     suma = w1 + w2 + w3 + w4
     if not np.isclose(suma, 1.0, atol=1e-6):
         raise ValueError(f"Los pesos deben sumar 1.0, pero suman {suma:.4f}")
@@ -173,12 +205,9 @@ def calcular_ranking_cuadrantes(
     df = df_animales.copy()
     df["grid_lat"] = np.floor((df["latitud"] - lat_origen) / step_lat).astype(int)
     df["grid_lon"] = np.floor((df["longitud"] - lon_origen) / step_lon).astype(int)
-    df["zona_id"] = (
-        "Z_"
-        + df["grid_lat"].astype(str).str.zfill(2)
-        + "_"
-        + df["grid_lon"].astype(str).str.zfill(2)
-    )
+    fmt_lat = df["grid_lat"].apply(lambda v: f"N{abs(v):02d}" if v < 0 else f"{v:02d}")
+    fmt_lon = df["grid_lon"].apply(lambda v: f"N{abs(v):02d}" if v < 0 else f"{v:02d}")
+    df["zona_id"] = "Z_" + fmt_lat + "_" + fmt_lon
 
     zonas = df.groupby(["zona_id", "grid_lat", "grid_lon"], as_index=False).agg(
         total_casos=("id_canil", "count"),
@@ -226,7 +255,9 @@ def calcular_ranking_cuadrantes(
 
     zonas["nivel_prioridad"] = pd.cut(
         zonas["indice_prioridad"],
-        bins=[-0.1, 35.0, 50.0, 100.1],
+        bins=[0.0, UMBRALES_PRIORIDAD_CUAD[0], UMBRALES_PRIORIDAD_CUAD[1], 100.01],
+        right=False,
+        include_lowest=True,
         labels=["Baja (Verde)", "Media (Amarilla)", "Alta (Roja)"],
     )
 
@@ -259,16 +290,13 @@ def calcular_ranking_zip(
     pesos = pesos or PESOS_POR_DEFECTO
     w1, w2, w3, w4 = validar_pesos(pesos)
 
-    # Normaliza códigos postales de clínicas a texto limpio sin '.0'
-    clin_zips = (
-        df_clinicas["codigo_postal"]
-        .dropna()
-        .astype(str)
-        .str.replace(r"\.0$", "", regex=True)
-    )
+    # Normaliza códigos postales de clínicas y animales a texto limpio sin '.0'
+    clin_zips = _normalizar_cp_serie(df_clinicas["codigo_postal"]).dropna()
     clin_por_zip = clin_zips.value_counts().to_dict()
 
-    zips_validos = df_animales.dropna(subset=["codigo_postal_extraido"])
+    zips_validos = df_animales.copy()
+    zips_validos["codigo_postal_extraido"] = _normalizar_cp_serie(zips_validos["codigo_postal_extraido"])
+    zips_validos = zips_validos.dropna(subset=["codigo_postal_extraido"])
     if zips_validos.empty:
         return pd.DataFrame()
 
@@ -306,7 +334,9 @@ def calcular_ranking_zip(
 
     zips["nivel_prioridad"] = pd.cut(
         zips["indice_prioridad"],
-        bins=[-0.1, 35.0, 55.0, 100.1],
+        bins=[0.0, UMBRALES_PRIORIDAD_ZIP[0], UMBRALES_PRIORIDAD_ZIP[1], 100.01],
+        right=False,
+        include_lowest=True,
         labels=["Baja (Verde)", "Media (Amarilla)", "Alta (Roja)"],
     )
 
@@ -335,7 +365,7 @@ def recalcular_distancias_animales(
     if df_animales.empty or df_directorio_vet.empty:
         return df_animales
 
-    sedes = df_directorio_vet[df_directorio_vet["es_sede_fisica"] == True].copy()
+    sedes = df_directorio_vet[parsear_booleano_serie(df_directorio_vet["es_sede_fisica"])].copy()
     if not incluir_periferia and "ambito" in sedes.columns:
         sedes = sedes[sedes["ambito"] == "Long Beach"].copy()
 
@@ -433,7 +463,7 @@ def calcular_cobertura_por_distrito(df_directorio_vet: pd.DataFrame) -> pd.DataF
         priv = int((sub["categoria_servicio"] == "Clínica Veterinaria").sum())
         ong = int((sub["categoria_servicio"] == "ONG / Sin Fines de Lucro").sum())
         mov = int((sub["categoria_servicio"] == "Unidad Móvil").sum())
-        sedes = int(sub["es_sede_fisica"].sum()) if not sub.empty else 0
+        sedes = int(parsear_booleano_serie(sub["es_sede_fisica"]).sum()) if not sub.empty else 0
         total = priv + ong + mov
 
         if sedes == 0:
@@ -490,19 +520,19 @@ def calcular_cobertura_por_zona_zip(
         priv = int((sub_srv["categoria_servicio"] == "Clínica Veterinaria").sum())
         ong = int((sub_srv["categoria_servicio"] == "ONG / Sin Fines de Lucro").sum())
         mov = int((sub_srv["categoria_servicio"] == "Unidad Móvil").sum())
-        sedes = int(sub_srv["es_sede_fisica"].sum()) if not sub_srv.empty else 0
+        sedes = int(parsear_booleano_serie(sub_srv["es_sede_fisica"]).sum()) if not sub_srv.empty else 0
         total_srv = priv + ong + mov
         casos = int(row["total_casos"])
-        casos_por_sede = round(casos / sedes, 1) if sedes > 0 else float(casos)
+        casos_por_sede = round(casos / sedes, 1) if sedes > 0 else np.nan
 
         if sedes == 0:
-            estado = "🔴 Desierto Veterinario (0 sedes)"
+            estado = ESTADOS_COBERTURA_ZIP["desierto"]
         elif sedes <= 2:
-            estado = "🟠 Cobertura Crítica (1–2)"
+            estado = ESTADOS_COBERTURA_ZIP["critica"]
         elif sedes <= 4:
-            estado = "🟡 Cobertura Moderada (3–4)"
+            estado = ESTADOS_COBERTURA_ZIP["moderada"]
         else:
-            estado = "🟢 Cobertura Alta (5+)"
+            estado = ESTADOS_COBERTURA_ZIP["alta"]
 
         filas.append({
             "codigo_postal": cp,

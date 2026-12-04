@@ -5,15 +5,17 @@ y tarjetas resumen del Top 3 de zonas más críticas.
 
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
-from src.analisis_espacial import calcular_poligonos_zonas_zip
+from ui.data_loader import calcular_poligonos_zonas_zip_cached
 from ui.map_builder import (
     _color_indice,
     construir_leyenda_mapa_html,
     construir_mapa_folium,
+    exportar_mapa_html_completo,
     filtrar_servicios_veterinarios_mapa,
 )
 
@@ -33,6 +35,8 @@ def render_tab_mapa(
     with col_ctrl:
         st.markdown("#### Capas del Mapa")
         ver_calor = st.toggle("Capa 1: Mapa de Calor", value=True)
+        if ver_calor and len(df_esp_f) > 10000:
+            st.caption(f"Mapa de calor muestreado a 10,000 de {len(df_esp_f):,} puntos.")
         ver_servicios = st.toggle("Capa 2: Servicios Veterinarios", value=True)
 
         # Subfiltros independientes por tipo de servicio y ámbito (Long Beach vs. Afueras)
@@ -49,17 +53,21 @@ def render_tab_mapa(
             ver_moviles=ver_moviles,
             incluir_afueras=ver_afueras,
         )
-        servicios_lb_resumen = (
-            df_servicios_mapa.loc[df_servicios_mapa["ambito"] == "Long Beach"]
-            if ver_servicios
-            else df_servicios_mapa.iloc[0:0]
-        )
+        df_servicios_visibles = df_servicios_mapa if ver_servicios else df_servicios_mapa.iloc[0:0]
         resumen_servicios = {
-            "clinicas": int((servicios_lb_resumen["categoria_servicio"] == "Clínica Veterinaria").sum()),
-            "ongs": int((servicios_lb_resumen["categoria_servicio"] == "ONG / Sin Fines de Lucro").sum()),
-            "moviles": int((servicios_lb_resumen["categoria_servicio"] == "Unidad Móvil").sum()),
+            "clinicas": int((df_servicios_visibles["categoria_servicio"] == "Clínica Veterinaria").sum()),
+            "ongs": int((df_servicios_visibles["categoria_servicio"] == "ONG / Sin Fines de Lucro").sum()),
+            "moviles": int((df_servicios_visibles["categoria_servicio"] == "Unidad Móvil").sum()),
         }
-        st.caption(f"Mostrando **{len(df_servicios_mapa)}** servicios veterinarios")
+        titulo_resumen = (
+            "Resumen operativo · Servicios visibles (Long Beach + Afueras)"
+            if ver_afueras
+            else "Resumen operativo · Servicios visibles (Solo Long Beach)"
+        )
+        if ver_servicios:
+            st.caption(f"Mostrando **{len(df_servicios_visibles)}** servicios veterinarios")
+        else:
+            st.caption("Capa de servicios desactivada (**0** visibles)")
 
         # Controles de la capa de zonas (unidad, criterio de color, etiquetas y enfoque)
         ver_zonas = st.toggle("Capa 3: Vista de Zonas", value=True)
@@ -109,15 +117,16 @@ def render_tab_mapa(
             "Oscuro Minimalista (Esri)": "Esri_Dark",
         }[opcion_tiles]
 
-    # Cálculo de polígonos convex hull (solo cuando la vista activa es por ZIP) y render HTML
+    # Cálculo cacheado de polígonos convex hull (solo cuando la vista activa es por ZIP)
     poligonos_zip = (
-        calcular_poligonos_zonas_zip(df_esp_f)
+        calcular_poligonos_zonas_zip_cached(df_esp_f)
         if (ver_zonas and not modo_zona.startswith("Cuadrantes") and not df_esp_f.empty)
         else {}
     )
+    zona_foco_efectiva = zona_enfocada if ver_zonas else "Todas (Vista completa)"
     mapa = construir_mapa_folium(
         df_espacial=df_esp_f,
-        df_clinicas=df_servicios_mapa,
+        df_clinicas=df_servicios_visibles,
         df_zonas=df_zonas_mapa,
         modo_zona=modo_zona,
         mostrar_calor=ver_calor,
@@ -127,68 +136,80 @@ def render_tab_mapa(
         poligonos_zip=poligonos_zip,
         criterio_color=criterio_color,
         mostrar_etiquetas_zonas=ver_etiquetas_zonas,
-        zona_enfocada=zona_enfocada,
+        zona_enfocada=zona_foco_efectiva,
     )
-    mapa_html = mapa._repr_html_()
+    leyenda_html = construir_leyenda_mapa_html(
+        criterio_color=criterio_color,
+        resumen_servicios=resumen_servicios,
+        modo_oscuro=modo_oscuro,
+        modo_zona=modo_zona,
+        titulo_resumen=titulo_resumen,
+    )
 
-    # Botón de descarga del mapa completo con su leyenda HTML adjunta
+    # Botón de descarga del mapa HTML5 completo con su leyenda adjunta
     with col_ctrl:
+        html_exportado = (
+            exportar_mapa_html_completo(mapa, leyenda_html, modo_oscuro=modo_oscuro)
+            if not df_esp_f.empty
+            else ""
+        )
         st.download_button(
             "📥 Exportar HTML",
-            data=(
-                mapa_html
-                + construir_leyenda_mapa_html(
-                    criterio_color,
-                    resumen_servicios,
-                    modo_oscuro=modo_oscuro,
-                )
-            ).encode("utf-8"),
+            data=html_exportado.encode("utf-8"),
             file_name="sidecan_mapa_interactivo.html",
             mime="text/html",
             width="stretch",
+            disabled=df_esp_f.empty,
         )
 
-    # Renderizado del mapa interactivo y su leyenda fija debajo del visor
+    # Renderizado del mapa interactivo mediante st.iframe y leyenda adaptada debajo
     with col_mapa:
         if df_esp_f.empty:
             st.info("No hay coordenadas válidas en calle para el filtro seleccionado.")
         else:
-            components.html(mapa_html, height=540, scrolling=False)
-            st.markdown(
-                construir_leyenda_mapa_html(
-                    criterio_color,
-                    resumen_servicios,
-                    modo_oscuro=modo_oscuro,
-                ),
-                unsafe_allow_html=True,
-            )
+            st.iframe(mapa.get_root().render(), width="stretch", height=540)
+            st.markdown(leyenda_html, unsafe_allow_html=True)
 
     # Tarjetas resumen con las 3 zonas más críticas de la unidad geográfica activa
+    es_cuad = modo_zona.startswith("Cuadrantes")
+    umbral_alto = 50.0 if es_cuad else 55.0
+    texto_umbral = (
+        "🔴 **Alta (≥50)** · 🟡 **Media (35–50)** · 🟢 **Baja (<35)**"
+        if es_cuad
+        else "🔴 **Alta (≥55)** · 🟡 **Media (35–55)** · 🟢 **Baja (<35)**"
+    )
     with st.container(border=True):
         st.markdown(
-            "**Semáforo Índice Zonal (0–100):** "
-            "❤️ **Alta (≥50)** · 💛 **Media (35–50)** · 💚 **Baja (<35)** &nbsp;|&nbsp; "
-            f"**Top 3 Zonas Más Críticas ({modo_zona}):**"
+            f"**Semáforo Índice Zonal (0–100):** {texto_umbral} &nbsp;|&nbsp; "
+            f"**Top 3 Zonas Más Críticas ({html.escape(modo_zona)}):**"
         )
+        if not es_cuad and not df_esp_f.empty:
+            n_sin_zip = int(df_esp_f["codigo_postal_extraido"].isna().sum())
+            if n_sin_zip > 0:
+                st.caption(
+                    f"ℹ️ {n_sin_zip:,} de {len(df_esp_f):,} rescates geolocalizados no tienen ZIP extraído y se excluyen de la capa ZIP (usa Cuadrantes para el 100%)."
+                )
         if df_zonas_mapa.empty:
             st.info("No hay suficientes casos agrupados bajo los filtros actuales para calcular zonas.")
         else:
+            if len(df_zonas_mapa) == 1:
+                st.info("Solo hay 1 zona comparable con el filtro actual; el Índice Min-Max es relativo (0.0) y requiere ≥2 zonas para diferenciar prioridades.")
             top3 = df_zonas_mapa.head(3)
             cols_top = st.columns(3)
             for idx, (_, zr) in enumerate(top3.iterrows()):
                 titulo = (
                     f"#{int(zr['ranking'])} · {zr['zona_id']} (ZIP {zr['zip_principal']})"
-                    if modo_zona.startswith("Cuadrantes")
+                    if es_cuad
                     else f"#{int(zr['ranking'])} · ZIP {zr['codigo_postal']} ({int(zr['clinicas_fisicas'])} clínicas)"
                 )
-                borde = _color_indice(zr["nivel_prioridad"], float(zr["indice_prioridad"]))
+                borde = _color_indice(zr["nivel_prioridad"], float(zr["indice_prioridad"]), umbral_alto=umbral_alto)
                 pct_ne_card = f"{zr['pct_no_esterilizados']:.1f}%" if pd.notna(zr["pct_no_esterilizados"]) else "N/D"
                 with cols_top[idx]:
                     st.markdown(
                         f"""
                         <div class="zone-card" style="border-left-color:{borde}">
-                            <h4>{titulo} — Índice {zr['indice_prioridad']:.1f}</h4>
-                            <p>Casos: <b>{int(zr['total_casos']):,}</b> · Sin esterilizar: <b>{pct_ne_card}</b> ·
+                            <h4>{html.escape(titulo)} — Índice {zr['indice_prioridad']:.1f}</h4>
+                            <p>Casos: <b>{int(zr['total_casos']):,}</b> · Sin esterilizar: <b>{html.escape(pct_ne_card)}</b> ·
                             Vulnerables: <b>{zr['pct_vulnerables']:.1f}%</b> · Dist.: <b>{zr['distancia_media_km']:.2f} km</b></p>
                         </div>
                         """,

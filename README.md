@@ -10,9 +10,9 @@ Su propósito es detectar **"desiertos veterinarios"**, cuantificar el **défici
 
 ## 1. Características Principales
 
-* **Pipeline reproducible multiespecie (`main.py`):** Procesa **9 especies** en situación de calle (`DOG`, `CAT`, `RABBIT`, `BIRD`, `REPTILE`, `GUINEA PIG`, `WILD`, `LIVESTOCK`, `OTHER`/`AMPHIBIAN`), generando **40,351** registros limpios totales y **34,389** rescates geolocalizados válidos dentro de Long Beach.
-* **Auditoría de calidad:** Identifica y separa mediante la bandera booleana `es_coord_valida_mapa` los ingresos registrados sobre la sede física del refugio (`7700 E Spring St`: `33.8096/-118.0826` y `33.8093/-118.0826`), el centroide genérico de Long Beach (`33.7701/-118.1937`), los cruces nulos y los subtipos internos (`AT SHELTER`, `ABAN SHLTR`, `BORN@SHELT`), además de excluir direcciones pertenecientes a la ciudad vecina de Cerritos.
-* **Directorio veterinario unificado (98 servicios):** Combina el padrón municipal oficial de Long Beach (**34** licencias: 30 clínicas privadas, 2 ONGs, 2 unidades móviles), el directorio nacional filtrado al anillo metropolitano (**55** clínicas y ONGs) y un catálogo curado de servicios periféricos (**64** servicios externos en total: 55 clínicas, 5 ONGs y 4 unidades móviles), deduplicados espacialmente (`< 0.15 km`).
+* **Pipeline reproducible multiespecie (`main.py`):** Procesa **9 especies** en situación de calle (`CAT`, `DOG`, `RABBIT`, `BIRD`, `REPTILE`, `OTHER`, `GUINEA PIG`, `WILD`, `LIVESTOCK`), generando **40,351** registros limpios totales y **34,411** rescates geolocalizados válidos dentro de Long Beach (incluyendo jurisdicciones `DISTRICT1`–`DISTRICT9` y excluyendo direcciones explícitas de municipios limítrofes).
+* **Auditoría de calidad:** Identifica y separa mediante la bandera booleana `es_coord_valida_mapa` los ingresos registrados sobre la sede física del refugio (`7700 E Spring St`: `33.8096/-118.0826` y `33.8093/-118.0826`), el centroide genérico de Long Beach (`33.7701/-118.1937`), los cruces nulos y los subtipos internos (`AT SHELTER`, `ABAN SHLTR`, `BORN@SHELT`), además de excluir direcciones pertenecientes a municipios vecinos (`Cerritos`, `Signal Hill`, `Los Alamitos`, `Seal Beach`, `Lakewood`).
+* **Directorio veterinario unificado (97 servicios):** Combina el padrón municipal oficial de Long Beach (**34** licencias: 30 clínicas privadas, 2 ONGs, 2 unidades móviles), el directorio nacional filtrado al anillo metropolitano (**54** clínicas y ONGs deduplicadas) y un catálogo curado de servicios periféricos (**63** servicios externos en total: 54 clínicas, 5 ONGs y 4 unidades móviles), deduplicados espacialmente (`< 0.15 km`) y por nombre/código postal.
 * **Cálculo geodésico vectorizado:** Implementa la fórmula de **Haversine** vectorizada en NumPy (`calcular_distancia_minima_haversine`) para medir la distancia mínima (km) desde cada rescate hasta la sede física más cercana, con soporte en vivo para incluir o excluir clínicas de la periferia.
 * **Índice de Prioridad Zonal (0–100) calibrable:** Integra 4 indicadores normalizados mediante Min-Max (`min_max_norm` seguro frente a `NaN`) a dos niveles de agrupación (**Códigos Postales ZIP** y **Cuadrantes ~1.1 km**) con **6 perfiles de ponderación** predefinidos y modo personalizado.
 * **Aplicación web interactiva (`app.py` en Streamlit + Folium + Plotly):** Incluye tema claro/oscuro, filtros dinámicos en barra lateral (búsqueda textual, selector multiespecie con inicio predeterminado en Perros y Gatos, rango de años, canal de ingreso, condición clínica, estado reproductivo, cálculo con periferia y calibrador de pesos) organizados en **5 pestañas**:
@@ -27,8 +27,10 @@ Su propósito es detectar **"desiertos veterinarios"**, cuantificar el **défici
 ## 2. Estructura del Proyecto
 
 ```text
-SIDECAN_V2_REMASTERED/
+sidecan/
 ├── README.md                                        # Documentación completa del proyecto
+├── requirements.txt                                 # Dependencias Python del proyecto
+├── .gitignore                                       # Reglas de exclusión para control de versiones
 ├── main.py                                          # Orquestador del pipeline completo (limpieza + Haversine + gráficos)
 ├── app.py                                           # Aplicación web interactiva (Streamlit + Folium + Plotly)
 ├── .streamlit/
@@ -41,20 +43,34 @@ SIDECAN_V2_REMASTERED/
 │   ├── servicios_externos_periferia.csv             # Catálogo curado de ONGs y unidades móviles en la periferia
 │   ├── shelter_clean_multiespecie_espanol.csv       # [Generado] 40,351 rescates limpios multiespecie (2017–2026)
 │   ├── veterinarias_long_beach_espanol.csv          # [Generado] Padrón municipal de Long Beach en español (34)
-│   ├── directorio_veterinario_completo.csv          # [Generado] Directorio unificado LB + Periferia (98 servicios)
-│   └── animales_multiespecie_lb_con_distancia.csv   # [Generado] 34,389 rescates geolocalizados LB + distancia Haversine
+│   ├── directorio_veterinario_completo.csv          # [Generado] Directorio unificado LB + Periferia (97 servicios)
+│   └── animales_multiespecie_lb_con_distancia.csv   # [Generado] 34,411 rescates geolocalizados LB + distancia Haversine
 ├── src/
 │   ├── __init__.py                                  # Inicialización del paquete analítico
 │   ├── data_processing.py                           # Limpieza multiespecie, auditoría geográfica y directorio unificado
 │   ├── analisis_espacial.py                         # Haversine, Índice Zonal, rankings (ZIP/cuadrantes), convex hull y cobertura
-│   ├── estadisticas.py                              # Demografía, estacionalidad, trazabilidad clínica y Chi² 2x2
+│   ├── estadisticas.py                              # Demografía, estacionalidad, trazabilidad clínica y Chi²/Fisher 2x2
 │   └── visualizaciones.py                           # Generación de las 4 figuras PNG en entregables_sic/
-├── entregables_sic/
-│   ├── fig1_distancia_clinicas.png                  # [Generado] Histograma de distancias y Top 8 clínicas más cercanas
-│   ├── fig2_espacial_especie.png                    # [Generado] Dispersión espacial y boxplot de distancia por especie
-│   ├── fig3_zips_metricas.png                       # [Generado] Top 10 ZIPs por distancia mediana y % sin esterilizar
-│   └── fig4_ranking_prioridad.png                   # [Generado] Top 10 cuadrantes y ranking completo de ZIPs
-└── tests/                                           # Pruebas de validación por etapas (step1 a step7)
+├── ui/
+│   ├── __init__.py                                  # Paquete modular de interfaz Streamlit
+│   ├── config.py                                    # Constantes visuales, paletas y perfiles de ponderación
+│   ├── data_loader.py                               # Carga cacheada, recálculo dinámico y filtros multiespecie
+│   ├── header.py                                    # Encabezado y tarjetas KPI superiores
+│   ├── map_builder.py                               # Construcción del mapa Folium multicapa, leyenda y exportación HTML5
+│   ├── sidebar.py                                   # Barra lateral de filtros, tema y calibrador de pesos
+│   ├── theme.py                                     # Estilos CSS (claro/oscuro) y tematización Plotly
+│   └── tabs/
+│       ├── __init__.py
+│       ├── tab_mapa.py                              # Pestaña 1: Mapa Interactivo
+│       ├── tab_cobertura.py                         # Pestaña 2: Cobertura y Desiertos
+│       ├── tab_ranking.py                           # Pestaña 3: Ranking Zonal
+│       ├── tab_estadisticas.py                      # Pestaña 4: Estadísticas y Salud
+│       └── tab_visualizaciones.py                   # Pestaña 5: Galería de Visualizaciones
+└── entregables_sic/
+    ├── fig1_distancia_clinicas.png                  # [Generado] Histograma de distancias y Top 8 clínicas más cercanas
+    ├── fig2_espacial_especie.png                    # [Generado] Dispersión espacial y boxplot de distancia por especie
+    ├── fig3_zips_metricas.png                       # [Generado] Top 10 ZIPs por distancia mediana y % sin esterilizar
+    └── fig4_ranking_prioridad.png                   # [Generado] Top 10 cuadrantes y ranking ZIP completo (9 especies)
 ```
 
 ---
@@ -74,8 +90,8 @@ SIDECAN_V2_REMASTERED/
 | :--- | :--- |
 | `data/shelter_clean_multiespecie_espanol.csv` | **40,351** rescates limpios en situación de calle (`STRAY`) desde 2017, con variables derivadas (`edad_meses`, `esta_esterilizado`, `es_vulnerable`, `sobrevivio`, `es_coord_valida_mapa`). |
 | `data/veterinarias_long_beach_espanol.csv` | Padrón municipal de Long Beach estandarizado al español (**34** licencias). |
-| `data/directorio_veterinario_completo.csv` | Directorio unificado de **98** servicios veterinarios (**34** en Long Beach y **64** en municipios periféricos), clasificados en Clínica Veterinaria, ONG / Sin Fines de Lucro y Unidad Móvil. |
-| `data/animales_multiespecie_lb_con_distancia.csv` | **34,389** rescates geolocalizados válidos dentro de Long Beach con `distancia_clinica_km`, `clinica_mas_cercana` y `codigo_postal_extraido`. |
+| `data/directorio_veterinario_completo.csv` | Directorio unificado de **97** servicios veterinarios (**34** en Long Beach y **63** en municipios periféricos), clasificados en Clínica Veterinaria, ONG / Sin Fines de Lucro y Unidad Móvil. |
+| `data/animales_multiespecie_lb_con_distancia.csv` | **34,411** rescates geolocalizados válidos dentro de Long Beach con `distancia_clinica_km`, `clinica_mas_cercana` y `codigo_postal_extraido`. |
 | `entregables_sic/fig1_distancia_clinicas.png` | Histograma de distancia mínima a clínica física (media y mediana) y Top 8 clínicas más próximas. |
 | `entregables_sic/fig2_espacial_especie.png` | Mapa de dispersión espacial rescates vs. clínicas y boxplot de distancia mínima por especie. |
 | `entregables_sic/fig3_zips_metricas.png` | Comparativa Top 10 ZIPs ($\ge 50$ casos) por distancia mediana y por % de animales sin esterilizar. |
@@ -102,10 +118,10 @@ En `app.py` el usuario también puede alternar entre los perfiles *Equilibrado (
 ### Niveles de Agrupación y Semáforo de Prioridad
 1. **Códigos Postales (`calcular_ranking_zip`):**
    * Agrupa por `codigo_postal_extraido` (`908XX`), exige por defecto **`min_casos = 100`** para filtrar códigos especiales o con muestra insuficiente, y cuenta las `clinicas_fisicas` dentro de cada ZIP.
-   * **Umbrales:** Baja (Verde) $< 35$ · Media (Amarilla) $35\text{–}55$ · Alta (Roja) $> 55$.
+   * **Umbrales:** Baja (Verde) $< 35$ · Media (Amarilla) $[35, 55)$ · Alta (Roja) $\ge 55$.
 2. **Cuadrantes ~1.1 km (`calcular_ranking_cuadrantes`):**
    * Divide el territorio en celdas de `step_lat = 0.010°` ($\approx 1.11\text{ km}$) y `step_lon = 0.012°` ($\approx 1.11\text{ km}$ a latitud $33.8^\circ\text{ N}$) desde `(33.70, -118.25)`, identificando cada celda como `Z_XX_YY` con su `zip_principal` y `cruce_referencia`. Exige por defecto **`min_casos = 30`**.
-   * **Umbrales:** Baja (Verde) $< 35$ · Media (Amarilla) $35\text{–}50$ · Alta (Roja) $> 50$.
+   * **Umbrales:** Baja (Verde) $< 35$ · Media (Amarilla) $[35, 50)$ · Alta (Roja) $\ge 50$.
 
 ---
 
@@ -113,12 +129,12 @@ En `app.py` el usuario también puede alternar entre los perfiles *Equilibrado (
 
 Con el filtro predeterminado (`Perro (DOG)` y `Gato (CAT)`) y los pesos oficiales (`20/30/20/30`):
 
-* **Desiertos Veterinarios:** Los **Distritos Municipales 6 y 7** registran **0 clínicas físicas municipales**. A nivel postal, los ZIPs **`90810`** (West Long Beach: 2,320 rescates, 2.83 km de distancia media) y **`90806`** (Central/Wrigley: 3,786 rescates, 1.77 km de distancia media) carecen de sedes físicas.
-* **Top 4 Códigos Postales en Prioridad Alta (`> 55`):**
-  1. **`90810`** — Índice **81.64** (`0` clínicas físicas, 2,320 casos, 58.0% sin esterilizar, 2.83 km).
-  2. **`90806`** — Índice **68.27** (`0` clínicas físicas, 3,786 casos, 55.9% sin esterilizar, 1.77 km).
-  3. **`90805`** — Índice **66.87** (`5` clínicas físicas pero mayor saturación de la ciudad: 8,689 casos).
-  4. **`90813`** — Índice **66.04** (`1` clínica física para 4,469 casos, 58.6% sin esterilizar).
+* **Desiertos Veterinarios:** Los **Distritos Municipales 6 y 7** registran **0 sedes físicas con licencia activa en Long Beach**. A nivel postal, los ZIPs **`90810`** (West Long Beach: 2,331 rescates, 2.83 km de distancia media) y **`90806`** (Central/Wrigley: 3,795 rescates, 1.77 km de distancia media) carecen de sedes físicas.
+* **Top 4 Códigos Postales en Prioridad Alta (`≥ 55`):**
+  1. **`90810`** — Índice **81.77** (`0` clínicas físicas, 2,331 casos, 57.9% sin esterilizar, 2.83 km).
+  2. **`90806`** — Índice **68.35** (`0` clínicas físicas, 3,795 casos, 55.7% sin esterilizar, 1.77 km).
+  3. **`90805`** — Índice **66.92** (`5` clínicas físicas pero mayor saturación de la ciudad: 8,730 casos).
+  4. **`90813`** — Índice **65.80** (`1` clínica física para 4,491 casos, 58.4% sin esterilizar).
 * **Estacionalidad:** El gráfico mensual destaca la ventana preventiva **marzo–mayo** para anticipar el repunte de camadas vulnerables (`UNDER AGE/WEIGHT`) e ingresos estivales.
 
 ---
@@ -127,14 +143,13 @@ Con el filtro predeterminado (`Perro (DOG)` y `Gato (CAT)`) y los pesos oficiale
 
 ### Requisitos
 * **Python 3.10+**
-* Librerías principales: `pandas >= 2.0`, `numpy >= 1.24`, `matplotlib >= 3.7`, `folium >= 0.15`, `streamlit >= 1.35`, `plotly >= 5.20`.
+* Librerías principales: `pandas >= 2.0`, `numpy >= 1.24`, `matplotlib >= 3.7`, `folium >= 0.15`, `streamlit >= 1.35`, `plotly >= 5.20`, `scipy >= 1.11`.
 
 ### Pasos
 
 ```bash
-
 # Instalar dependencias
-pip install "pandas>=2.0" "numpy>=1.24" "matplotlib>=3.7" "folium>=0.15" "streamlit>=1.35" "plotly>=5.20"
+pip install -r requirements.txt
 
 # (Opcional / Regenerar datos y gráficos) Ejecutar el pipeline completo
 python main.py
@@ -148,8 +163,6 @@ Para regenerar únicamente las 4 figuras estáticas en `entregables_sic/` (una v
 ```bash
 python src/visualizaciones.py
 ```
-
-*(Nota sobre `tests/`: la carpeta `tests/` contiene los scripts de validación por etapas `test_step1` a `test_step7` heredados de la transición de `app_v2.py` a `app.py`; algunas pruebas hacen referencia al nombre anterior `app_v2.py`.)*
 
 ---
 

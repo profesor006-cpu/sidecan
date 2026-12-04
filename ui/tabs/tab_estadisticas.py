@@ -5,6 +5,7 @@ trazabilidad clínica, comparativa FIELD vs. OTC e impacto de la distancia a cl�
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -23,16 +24,21 @@ def render_tab_estadisticas(
     df_esp_f: pd.DataFrame,
     especies_sel: list[str],
     paleta: dict,
+    rango_anios: tuple[int, int] | None = None,
 ) -> None:
     """Renderiza los análisis estadísticos, estacionales y de trazabilidad sanitaria."""
-    # Gráfica adicional cuando hay múltiples especies seleccionadas fuera de solo DOG/CAT
+    if df_demo_f.empty:
+        st.info("Sin registros demográficos para calcular estadísticas con los filtros actuales.")
+        return
+
+    # Gráfica comparativa cuando hay múltiples especies seleccionadas o especies distintas a DOG/CAT
     if len(especies_sel) > 1 or not set(df_demo_f["tipo_animal"].unique()).issubset({"DOG", "CAT"}):
         res_sp = (
             df_demo_f.groupby("especie_es", as_index=False)
             .agg(
                 total_casos=("id_canil", "count"),
                 pct_vulnerables=("es_vulnerable", lambda s: float(s.mean() * 100.0)),
-                tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else 0.0),
+                tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
             )
             .sort_values("total_casos", ascending=True)
         )
@@ -47,14 +53,21 @@ def render_tab_estadisticas(
             labels={"total_casos": "Registros", "especie_es": "Especie", "tasa_supervivencia_pct": "Supervivencia (%)"},
             hover_data=["pct_vulnerables"],
         )
-        st.plotly_chart(estilizar_plotly(fig_sp, paleta, altura=300), width="stretch")
+        st.plotly_chart(estilizar_plotly(fig_sp, paleta, altura=300), width="stretch", theme=None)
 
     c_e1, c_e2 = st.columns(2)
 
     # Serie mensual de estacionalidad y ventana preventiva (marzo-mayo)
     with c_e1:
-        solo_completos = st.checkbox("Estacionalidad sobre años calendario completos (2017–2025)", value=True)
-        df_est = df_demo_f[df_demo_f["anio_ingreso"] <= 2025] if solo_completos else df_demo_f
+        solo_2026 = rango_anios is not None and rango_anios[0] > 2025
+        solo_completos = st.checkbox(
+            "Estacionalidad sobre años calendario completos (2017–2025)",
+            value=not solo_2026,
+            disabled=solo_2026,
+        )
+        if solo_2026:
+            st.caption("ℹ️ El rango seleccionado incluye únicamente 2026 (corte parcial del año).")
+        df_est = df_demo_f[df_demo_f["anio_ingreso"] <= 2025] if (solo_completos and not solo_2026) else df_demo_f
         if df_est.empty:
             st.info("Sin registros para estacionalidad con los filtros actuales.")
         else:
@@ -65,9 +78,9 @@ def render_tab_estadisticas(
                 .unstack(fill_value=0)
                 .reindex(range(1, 13), fill_value=0)
             )
-            # Si hay muchas especies (>4), consolida las minoritarias en "Otras especies" para legibilidad
+            # Si hay muchas especies (>4), conserva las 3 de mayor volumen seleccionado y agrupa el resto
             if piv_sp.shape[1] > 4:
-                principales = [c for c in ["Perro (DOG)", "Gato (CAT)"] if c in piv_sp.columns]
+                principales = piv_sp.sum(axis=0).sort_values(ascending=False).head(3).index.tolist()
                 otras_cols = [c for c in piv_sp.columns if c not in principales]
                 mensual = piv_sp[principales].copy()
                 if otras_cols:
@@ -86,42 +99,51 @@ def render_tab_estadisticas(
                 x="Mes",
                 y=cols_y,
                 markers=True,
-                title="Estacionalidad Mensual de Ingresos y Camadas Vulnerables",
-                labels={"value": "Registros acumulados", "variable": "Indicador"},
+                title="Estacionalidad Mensual de Ingresos y Camadas",
+                labels={"value": "Registros acumulados", "variable": ""},
             )
             fig_mes.add_vrect(
                 x0="Mar", x1="May", fillcolor="rgba(56, 189, 248, 0.16)", line_width=0,
                 annotation_text="Ventana preventiva", annotation_position="top left",
             )
-            st.plotly_chart(estilizar_plotly(fig_mes, paleta, altura=380), width="stretch")
+            fig_mes.update_layout(
+                legend=dict(orientation="h", yanchor="top", y=-0.34, xanchor="center", x=0.5, title_text=""),
+                margin=dict(b=95),
+            )
+            st.plotly_chart(estilizar_plotly(fig_mes, paleta, altura=420), width="stretch", theme=None)
 
     # Trazabilidad clínica: supervivencia y mediana de estancia según condición de ingreso
     with c_e2:
-        tbl_clin = analizar_trazabilidad_clinica(df_demo_f).sort_values("tasa_supervivencia_pct", ascending=True)
-        fig_cond = px.bar(
-            tbl_clin,
-            x="tasa_supervivencia_pct",
-            y="grupo_condicion",
-            color="estancia_mediana_dias",
-            color_continuous_scale="Blues",
-            orientation="h",
-            title="Supervivencia (%) y Estancia Mediana según Condición de Ingreso",
-            labels={
-                "tasa_supervivencia_pct": "Tasa de Supervivencia (%)",
-                "grupo_condicion": "Condición Clínica",
-                "estancia_mediana_dias": "Estancia Mediana (días)",
-            },
-            hover_data=["total_casos", "pct_adopcion", "pct_eutanasia"],
-        )
-        st.plotly_chart(estilizar_plotly(fig_cond, paleta, altura=380), width="stretch")
+        tbl_clin = analizar_trazabilidad_clinica(df_demo_f).dropna(subset=["tasa_supervivencia_pct"]).sort_values("tasa_supervivencia_pct", ascending=True)
+        if tbl_clin.empty:
+            st.info("Los registros filtrados aún no tienen desenlaces registrados para calcular supervivencia.")
+        else:
+            fig_cond = px.bar(
+                tbl_clin,
+                x="tasa_supervivencia_pct",
+                y="grupo_condicion",
+                color="estancia_mediana_dias",
+                color_continuous_scale="Blues",
+                orientation="h",
+                title="Supervivencia (%) y Estancia según Condición",
+                labels={
+                    "tasa_supervivencia_pct": "Tasa de Supervivencia (%)",
+                    "grupo_condicion": "",
+                    "estancia_mediana_dias": "Estancia (días)",
+                },
+                hover_data=["total_casos", "pct_adopcion", "pct_eutanasia"],
+            )
+            fig_cond.update_yaxes(automargin=True)
+            fig_cond.update_layout(margin=dict(l=175, r=20, t=54, b=50))
+            st.plotly_chart(estilizar_plotly(fig_cond, paleta, altura=420), width="stretch", theme=None)
 
     c_e3, c_e4 = st.columns(2)
 
     # Contraste sanitario entre rescates en vía pública (FIELD) y entregas en mostrador (OTC)
     with c_e3:
         res_fo, pruebas_fo = calcular_field_vs_otc_seguro(df_demo_f)
-        if res_fo.empty:
-            st.info("Selecciona canales FIELD y OTC para visualizar su comparativa.")
+        if res_fo.empty or res_fo["subtipo_ingreso"].nunique() < 2:
+            st.info("Selecciona simultáneamente los canales FIELD y OTC para visualizar su comparativa.")
         else:
             fo_melt = res_fo.melt(
                 id_vars="subtipo_ingreso",
@@ -140,9 +162,14 @@ def render_tab_estadisticas(
                 y="Porcentaje",
                 color="subtipo_ingreso",
                 barmode="group",
-                title="Canal de Rescate: Vía Pública (FIELD) vs. Mostrador (OTC)",
+                title="Canal: Vía Pública (FIELD) vs. Mostrador (OTC)",
+                labels={"subtipo_ingreso": ""},
             )
-            st.plotly_chart(estilizar_plotly(fig_fo, paleta, altura=360), width="stretch")
+            fig_fo.update_layout(
+                legend=dict(orientation="h", yanchor="top", y=-0.42, xanchor="center", x=0.5, title_text=""),
+                margin=dict(b=115),
+            )
+            st.plotly_chart(estilizar_plotly(fig_fo, paleta, altura=430), width="stretch", theme=None)
             if not pruebas_fo.empty:
                 st.dataframe(pruebas_fo, width="stretch", hide_index=True)
 
@@ -169,9 +196,13 @@ def render_tab_estadisticas(
                 y="Porcentaje",
                 color="Indicador",
                 markers=True,
-                title="Impacto de la Distancia a Clínicas en Esterilización y Supervivencia",
-                labels={"rango_distancia": "Tramo de Distancia a Clínica Física"},
+                title="Distancia a Clínicas vs. Esterilización y Supervivencia",
+                labels={"rango_distancia": "Tramo de Distancia a Clínica", "Indicador": ""},
             )
-            st.plotly_chart(estilizar_plotly(fig_dist, paleta, altura=360), width="stretch")
+            fig_dist.update_layout(
+                legend=dict(orientation="h", yanchor="top", y=-0.42, xanchor="center", x=0.5, title_text=""),
+                margin=dict(b=115),
+            )
+            st.plotly_chart(estilizar_plotly(fig_dist, paleta, altura=430), width="stretch", theme=None)
             if not pruebas_dist.empty:
                 st.dataframe(pruebas_dist, width="stretch", hide_index=True)

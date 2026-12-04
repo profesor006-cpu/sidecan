@@ -7,7 +7,12 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src.analisis_espacial import PESOS_POR_DEFECTO
+from src.analisis_espacial import (
+    PESOS_POR_DEFECTO,
+    calcular_poligonos_zonas_zip,
+    recalcular_distancias_animales,
+)
+from src.data_processing import parsear_booleano_serie
 from src.estadisticas import cargar_base_demografica
 from ui.config import DATA_DIR
 
@@ -53,12 +58,22 @@ def cargar_datos_app() -> dict:
     # Carga de la base demográfica completa (incluye registros sin coordenada válida en calle)
     df_demo = cargar_base_demografica(ruta_animales=str(ruta_sh), solo_long_beach=True)
 
-    # Carga y tipado del directorio veterinario unificado (Long Beach + periferia)
+    # Enriquecer la base demográfica con código postal y clínica más cercana por id_canil
+    # para que las búsquedas textuales por ZIP o clínica coincidan en ambas bases
+    cols_geo = ["id_canil", "codigo_postal_extraido", "clinica_mas_cercana"]
+    if all(c in df_esp.columns for c in cols_geo):
+        df_demo = df_demo.merge(
+            df_esp[cols_geo].drop_duplicates(subset=["id_canil"]),
+            on="id_canil",
+            how="left",
+        )
+
+    # Carga y tipado seguro del directorio veterinario unificado (Long Beach + periferia)
     df_directorio = pd.read_csv(ruta_dir, low_memory=False)
     df_directorio["codigo_postal"] = (
         df_directorio["codigo_postal"].astype(str).str.replace(r"\.0$", "", regex=True).replace("nan", "N/D")
     )
-    df_directorio["es_sede_fisica"] = df_directorio["es_sede_fisica"].astype(bool)
+    df_directorio["es_sede_fisica"] = parsear_booleano_serie(df_directorio["es_sede_fisica"])
 
     return {
         "espacial": df_esp,
@@ -67,11 +82,38 @@ def cargar_datos_app() -> dict:
     }
 
 
+@st.cache_data(show_spinner=False)
+def obtener_bases_con_distancia(incluir_periferia: bool) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Retorna (df_esp, df_demo) con distancias y clínica más cercana actualizadas según
+    se incluyan o no clínicas de la periferia, cachéado por el estado booleano.
+    """
+    datos = cargar_datos_app()
+    df_esp = datos["espacial"]
+    df_demo = datos["demografico"]
+    df_dir = datos["directorio_vet"]
+    if not incluir_periferia or df_esp.empty:
+        return df_esp, df_demo
+
+    df_esp_rec = recalcular_distancias_animales(df_esp, df_dir, incluir_periferia=True)
+    mapa_clin = df_esp_rec.drop_duplicates(subset=["id_canil"]).set_index("id_canil")["clinica_mas_cercana"]
+    df_demo_rec = df_demo.copy()
+    clin_actualizada = df_demo_rec["id_canil"].map(mapa_clin)
+    df_demo_rec["clinica_mas_cercana"] = clin_actualizada.combine_first(df_demo_rec["clinica_mas_cercana"])
+    return df_esp_rec, df_demo_rec
+
+
+@st.cache_data(max_entries=16, show_spinner=False)
+def calcular_poligonos_zonas_zip_cached(df_esp_f: pd.DataFrame) -> dict[str, list[list[float]]]:
+    """Versión cacheada del cálculo de envolventes convexas por código postal."""
+    return calcular_poligonos_zonas_zip(df_esp_f)
+
+
 def aplicar_filtros(
     df: pd.DataFrame,
     especies_sel: list[str],
     rango_anios: tuple,
-    canales: list,
+    canales: list | None,
     condicion: str,
     estado_repro: str,
     busqueda: str,
@@ -80,7 +122,7 @@ def aplicar_filtros(
     Filtra el DataFrame (espacial o demográfico) conservando únicamente
     las especies seleccionadas por el usuario y los criterios clínicos/temporales.
     """
-    if not especies_sel:
+    if not especies_sel or (canales is not None and len(canales) == 0):
         return df.iloc[0:0].copy()
 
     # Filtro temporal por rango de años de ingreso
@@ -90,8 +132,8 @@ def aplicar_filtros(
     if "especie_es" in df.columns:
         mask &= df["especie_es"].isin(especies_sel)
 
-    # Filtro por canal de ingreso (FIELD, OTC, etc.)
-    if canales:
+    # Filtro por canal de ingreso (si es None no filtra; si es [] ya retornó vacío)
+    if canales is not None:
         mask &= df["subtipo_ingreso"].isin(canales)
 
     # Filtro por severidad o vulnerabilidad clínica al ingreso
@@ -120,7 +162,11 @@ def aplicar_filtros(
 
 
 def normalizar_pesos_desde_sliders(w_den: int, w_est: int, w_vul: int, w_dist: int) -> dict:
-    """Normaliza 4 pesos enteros de barra lateral para que sumen exactamente 1.0."""
+    """Normaliza 4 pesos no negativos de barra lateral para que sumen exactamente 1.0."""
+    w_den = max(0, int(w_den))
+    w_est = max(0, int(w_est))
+    w_vul = max(0, int(w_vul))
+    w_dist = max(0, int(w_dist))
     total = w_den + w_est + w_vul + w_dist
     if total <= 0:
         return dict(PESOS_POR_DEFECTO)

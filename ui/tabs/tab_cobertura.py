@@ -14,6 +14,7 @@ from src.analisis_espacial import (
     calcular_cobertura_por_zona_zip,
     calcular_resumen_periferia,
 )
+from ui.config import COLOR_COBERTURA_ZIP
 from ui.theme import estilizar_plotly
 
 
@@ -21,6 +22,7 @@ def render_tab_cobertura(
     df_esp_f: pd.DataFrame,
     df_dir_vet: pd.DataFrame,
     paleta: dict,
+    incluir_periferia_dist: bool = False,
 ) -> None:
     """Renderiza KPIs, gráficos y tablas de cobertura veterinaria y desiertos."""
     # Calcula oferta por distrito municipal (D1-D9), cruce oferta/demanda por ZIP y resumen periférico
@@ -66,12 +68,29 @@ def render_tab_cobertura(
         f"{df_cob_per['ciudad'].nunique() if not df_cob_per.empty else 0} municipios limítrofes",
     )
 
-    st.error(
-        f"**Desiertos Veterinarios Detectados en Long Beach:** "
-        f"Los **{', '.join(dist_desiertos)}** registran **0 clínicas veterinarias municipales**; "
-        f"a nivel de zona postal, los sectores **{', '.join(zips_desiertos) if zips_desiertos else 'N/D'}** "
-        f"carecen de sedes físicas y dependen de clínicas vecinas o jornadas móviles."
-    )
+    if dist_desiertos or zips_desiertos:
+        partes_msg = []
+        if dist_desiertos:
+            partes_msg.append(
+                f"los **{', '.join(dist_desiertos)}** registran **0 sedes veterinarias con licencia activa en Long Beach**"
+            )
+        if zips_desiertos:
+            partes_msg.append(
+                f"a nivel postal, los sectores **{', '.join(zips_desiertos)}** carecen de sedes físicas"
+            )
+        st.warning(f"**Desiertos Veterinarios Detectados en Long Beach:** {'; '.join(partes_msg)}.")
+
+    if incluir_periferia_dist:
+        st.caption(
+            "ℹ️ La distancia media por ZIP incluye clínicas físicas en municipios periféricos; "
+            "el conteo de sedes físicas refleja únicamente las ubicadas dentro de Long Beach."
+        )
+    if not df_esp_f.empty:
+        n_sin_zip = int(df_esp_f["codigo_postal_extraido"].isna().sum())
+        if n_sin_zip > 0:
+            st.caption(
+                f"ℹ️ {n_sin_zip:,} de {len(df_esp_f):,} rescates geolocalizados no cuentan con código postal extraído para el cruce ZIP."
+            )
 
     col_c1, col_c2 = st.columns(2)
 
@@ -101,16 +120,20 @@ def render_tab_cobertura(
             title="Cobertura Veterinaria por Distrito Municipal (D1–D9)",
             labels={"distrito_etiqueta": "Distrito Municipal", "Cantidad": "N° de Servicios"},
         )
-        # Añadir etiqueta visible "DESIERTO (0)" sobre distritos sin cobertura
-        for _, dr in df_cob_dist[df_cob_dist["sedes_fisicas"] == 0].iterrows():
+        # Añadir etiqueta visible "DESIERTO (0)" escalonada para evitar solapamientos en D6/D7
+        for i_d, (_, dr) in enumerate(df_cob_dist[df_cob_dist["sedes_fisicas"] == 0].iterrows()):
             fig_dist_cob.add_annotation(
                 x=dr["distrito_etiqueta"],
-                y=0.4,
+                y=0.45 + (i_d % 2) * 0.45,
                 text="DESIERTO (0)",
                 showarrow=False,
-                font=dict(color="#EF4444", size=11, weight="bold"),
+                font=dict(color="#EF4444", size=9.5, weight="bold"),
             )
-        st.plotly_chart(estilizar_plotly(fig_dist_cob, paleta, altura=400), width="stretch")
+        fig_dist_cob.update_layout(
+            legend=dict(orientation="h", yanchor="top", y=-0.38, xanchor="center", x=0.5, title_text=""),
+            margin=dict(b=105),
+        )
+        st.plotly_chart(estilizar_plotly(fig_dist_cob, paleta, altura=460), width="stretch", theme=None)
 
     with col_c2:
         # Gráfico horizontal comparando volumen de rescates vs. nivel de cobertura por ZIP
@@ -122,19 +145,18 @@ def render_tab_cobertura(
                 x="total_casos",
                 y="codigo_postal",
                 color="estado_cobertura",
-                color_discrete_map={
-                    "❤️ Desierto Veterinario (0 sedes)": "#DC2626",
-                    "🧡 Cobertura Crítica (1–2)": "#F59E0B",
-                    "💛 Cobertura Moderada (3–4)": "#3B82F6",
-                    "💚 Cobertura Alta (5+)": "#10B981",
-                },
+                color_discrete_map=COLOR_COBERTURA_ZIP,
                 orientation="h",
-                title="Demanda de Rescates vs. Cobertura Veterinaria por Zona (ZIP)",
-                labels={"total_casos": "Rescates Filtrados", "codigo_postal": "Zona ZIP", "estado_cobertura": "Estado"},
+                title="Demanda vs. Cobertura Veterinaria por ZIP",
+                labels={"total_casos": "Rescates Filtrados", "codigo_postal": "Zona ZIP", "estado_cobertura": ""},
                 hover_data=["sedes_fisicas", "ongs", "unidades_moviles", "distancia_media_km", "casos_por_sede"],
             )
-            fig_zip_cob.update_layout(title_font_size=15.5)
-            st.plotly_chart(estilizar_plotly(fig_zip_cob, paleta, altura=400), width="stretch")
+            fig_zip_cob.update_layout(
+                title_font_size=15,
+                legend=dict(orientation="h", yanchor="top", y=-0.28, xanchor="center", x=0.5, title_text=""),
+                margin=dict(b=95),
+            )
+            st.plotly_chart(estilizar_plotly(fig_zip_cob, paleta, altura=460), width="stretch", theme=None)
 
     # Tablas detalladas por distrito, código postal y municipios limítrofes
     st.markdown("#### Detalle por Distrito, Zona (ZIP) y Municipios Periféricos")

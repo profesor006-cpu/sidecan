@@ -8,12 +8,13 @@ distancias Haversine en data/ y genera los gráficos estáticos del proyecto.
 from __future__ import annotations
 
 from pathlib import Path
-from src.visualizaciones import ejecutar_pipeline_visualizaciones
 import sys
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
+
+from src.visualizaciones import ejecutar_pipeline_visualizaciones
 
 from src.analisis_espacial import (
     calcular_distancia_minima_haversine,

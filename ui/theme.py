@@ -67,27 +67,182 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
         f"%3C/g%3E%3C/svg%3E"
     )
 
-    # Inyección de reglas CSS personalizadas sobre los contenedores de Streamlit
-    st.markdown(
+    # Reglas adicionales exclusivas del modo oscuro para evitar herencia de textColor claro de config.toml
+    dark_mode_css = ""
+    if modo_oscuro:
+        dark_mode_css = """
+            .stTabs button[data-baseweb="tab"][aria-selected="false"],
+            [data-testid="stTabs"] button[role="tab"][aria-selected="false"],
+            [data-testid="stTab"][aria-selected="false"] {
+                background-color: rgba(42, 44, 65, 0.78) !important;
+                color: #CBD5E1 !important;
+            }
+            .stTabs button[data-baseweb="tab"][aria-selected="false"] *,
+            [data-testid="stTabs"] button[role="tab"][aria-selected="false"] *,
+            [data-testid="stTab"][aria-selected="false"] * {
+                color: #CBD5E1 !important;
+            }
+            .stTabs button[data-baseweb="tab"][aria-selected="false"]:hover,
+            [data-testid="stTabs"] button[role="tab"][aria-selected="false"]:hover,
+            [data-testid="stTab"][aria-selected="false"]:hover,
+            .stTabs button[data-baseweb="tab"][aria-selected="false"]:hover *,
+            [data-testid="stTabs"] button[role="tab"][aria-selected="false"]:hover *,
+            [data-testid="stTab"][aria-selected="false"]:hover * {
+                color: #F5EBE0 !important;
+                border-color: #F4ACB7 !important;
+            }
+            .stTabs button[aria-selected="true"],
+            [data-testid="stTabs"] button[aria-selected="true"],
+            [data-testid="stTab"][aria-selected="true"],
+            .stTabs button[aria-selected="true"] *,
+            [data-testid="stTabs"] button[aria-selected="true"] *,
+            [data-testid="stTab"][aria-selected="true"] * {
+                color: #F4ACB7 !important;
+                border-bottom-color: #F4ACB7 !important;
+                font-weight: 700 !important;
+            }
+            [data-testid="stRadio"] label,
+            [data-testid="stRadio"] label p,
+            [data-testid="stRadio"] label span,
+            [data-testid="stRadio"] label div,
+            [data-testid="stRadioOption"] p,
+            [data-testid="stRadioOption"] div,
+            [role="radiogroup"] label,
+            [role="radiogroup"] label p,
+            [role="radiogroup"] label span,
+            [role="radiogroup"] label div {
+                color: #F5EBE0 !important;
+            }
+            [data-testid="stRadio"]:has(input:disabled) label,
+            [data-testid="stRadio"]:has(input:disabled) label p,
+            [data-testid="stRadio"]:has(input:disabled) label span,
+            [data-testid="stRadio"]:has(input:disabled) label div {
+                color: #9CA3AF !important;
+            }
+            [data-testid="stRadioCaption"],
+            [data-testid="stRadioCaption"] p {
+                color: #C9ADA7 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] {
+                background-color: rgba(74, 222, 128, 0.16) !important;
+                color: #6EE7B7 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] *,
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] p,
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] span,
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] div,
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] svg {
+                color: #6EE7B7 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="green"] svg path:not([fill="none"]) {
+                fill: #6EE7B7 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] {
+                background-color: rgba(248, 113, 113, 0.18) !important;
+                color: #FCA5A5 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] *,
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] p,
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] span,
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] div,
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] svg {
+                color: #FCA5A5 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="red"] svg path:not([fill="none"]) {
+                fill: #FCA5A5 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="off"],
+            [data-testid="stMetricDelta"]:not(:has(svg)) {
+                background-color: rgba(148, 163, 184, 0.22) !important;
+                color: #E2E8F0 !important;
+            }
+            [data-testid="stMetricDelta"][data-sidecan-delta="off"] *,
+            [data-testid="stMetricDelta"]:not(:has(svg)) *,
+            [data-testid="stMetricDelta"]:not(:has(svg)) p,
+            [data-testid="stMetricDelta"]:not(:has(svg)) span,
+            [data-testid="stMetricDelta"]:not(:has(svg)) div,
+            [data-testid="stMetricDelta"]:not(:has(svg)) [data-testid="stMetricDeltaDescription"] {
+                color: #E2E8F0 !important;
+            }
+            [data-testid="stWidgetLabel"],
+            [data-testid="stWidgetLabel"] p,
+            [data-testid="stWidgetLabel"] span,
+            [data-testid="stCaptionContainer"],
+            [data-testid="stCaptionContainer"] p,
+            [data-testid="stCaptionContainer"] span {
+                color: #F5EBE0 !important;
+            }
+            [data-testid="stCheckbox"] label,
+            [data-testid="stCheckbox"] label p,
+            [data-testid="stCheckbox"] label span,
+            [data-testid="stCheckbox"] label div {
+                color: #F5EBE0 !important;
+            }
+            [data-testid="stCheckbox"]:has(input:disabled) label,
+            [data-testid="stCheckbox"]:has(input:disabled) label p,
+            [data-testid="stCheckbox"]:has(input:disabled) label span,
+            [data-testid="stCheckbox"]:has(input:disabled) label div {
+                color: #9CA3AF !important;
+            }
+            [data-testid="stSelectbox"] [data-baseweb="select"] span,
+            [data-testid="stSelectbox"] [data-baseweb="select"] div,
+            [data-testid="stSelectbox"] [data-baseweb="select"] p,
+            [data-testid="stMultiSelect"] [data-baseweb="select"] input,
+            [data-testid="stMultiSelect"] [data-baseweb="select"] [data-baseweb="input"] {
+                color: #F5EBE0 !important;
+            }
+            [data-testid="stMultiSelect"] [data-baseweb="tag"],
+            [data-testid="stMultiSelect"] [data-baseweb="tag"] span,
+            [data-testid="stMultiSelect"] [data-baseweb="tag"] svg {
+                color: #1E1E2E !important;
+                fill: #1E1E2E !important;
+            }
+            [data-testid="stSliderThumbValue"],
+            [data-testid="stSlider"] [data-testid="stSliderTickBar"],
+            [data-testid="stSlider"] [data-testid="stSliderTickBar"] * {
+                color: #F5EBE0 !important;
+            }
+            [data-testid="stExpander"] {
+                background-color: rgba(42, 44, 65, 0.92) !important;
+                border-color: #4A4E69 !important;
+            }
+            [data-testid="stExpander"] summary,
+            [data-testid="stExpander"] summary *,
+            [data-testid="stExpanderDetails"] * {
+                color: #F5EBE0 !important;
+            }
+        """
+
+    # Inyección directa con st.html (evita que el parser Markdown rompa reglas CSS)
+    st.html(
         f"""
-        <style>
-            /* Fondo general y tipografía */
+        <style id="{"sidecan-dark-theme-style" if modo_oscuro else "sidecan-light-theme-style"}">
             .stApp {{
                 background-color: {paleta["bg"]};
                 background-image: url("{svg_animalitos}");
                 background-repeat: repeat;
                 color: {paleta["text"]};
             }}
-            /* Ajusta el ancho de la app al 100% y reduce el padding lateral de los contenedores */
-            .block-container {{ 
-            max-width: 100% !important;
-            padding-left: 1.5rem !important;
-            padding-right: 1.5rem !important;
+            section[data-testid="stMain"] .block-container,
+            section[data-testid="stMain"] [data-testid="stMainBlockContainer"],
+            [data-testid="stMainBlockContainer"] {{
+                width: 100% !important;
+                max-width: none !important;
+                padding-left: 1.25rem !important;
+                padding-right: 1.25rem !important;
             }}
-            .stApp label, .stApp p, .stApp span, .stMarkdown {{
+            .stMarkdown,
+            .stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4,
+            [data-testid="stSidebar"] h2, [data-testid="stSidebar"] h3,
+            [data-testid="stWidgetLabel"] p,
+            [data-testid="stCaptionContainer"] p {{
                 color: {paleta["text"]};
             }}
-            /* Barra lateral y cabecera transparente */
+            [data-testid="stAlert"] p,
+            [data-testid="stAlert"] span,
+            [data-testid="stAlert"] strong {{
+                color: #1F2937 !important;
+            }}
             [data-testid="stSidebar"] {{
                 background-color: {paleta["panel"]};
                 border-right: 1px solid {paleta["border"]};
@@ -95,7 +250,6 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
             [data-testid="stHeader"] {{
                 background-color: transparent;
             }}
-            /* Botones principales */
             .stButton > button, .stDownloadButton > button {{
                 background-color: {paleta["btn_bg"]} !important;
                 color: {paleta["text"]} !important;
@@ -107,7 +261,6 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
                 background-color: {paleta["accent"]} !important;
                 color: #FFFFFF !important;
             }}
-            /* Inputs y selectores */
             [data-testid="stTextInputRootElement"],
             [data-testid="stMultiSelect"] > div > div,
             [data-testid="stSelectbox"] > div > div {{
@@ -116,48 +269,54 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
                 color: {paleta["text"]} !important;
                 border-radius: 10px !important;
             }}
+            [data-testid="stSelectbox"] [data-baseweb="select"] span,
+            [data-testid="stSelectbox"] [data-baseweb="select"] div,
+            [data-testid="stMultiSelect"] [data-baseweb="select"] input {{
+                color: {paleta["text"]} !important;
+            }}
+            [data-testid="stSelectbox"] svg,
+            [data-testid="stMultiSelect"] svg,
+            [data-testid="stTooltipIcon"] svg {{
+                fill: {paleta["muted"]} !important;
+                color: {paleta["muted"]} !important;
+            }}
             input {{
                 color: {paleta["text"]} !important;
                 -webkit-text-fill-color: {paleta["text"]} !important;
             }}
-            /* Etiquetas de selección múltiple */
             [data-baseweb="tag"] {{
-                background-color: #B5EAD7 !important;
-                color: #2B2D42 !important;
+                background-color: {paleta["tag_bg"]} !important;
+                color: {paleta["tag_text"]} !important;
                 border-radius: 8px !important;
             }}
-            [data-baseweb="tag"] span {{
-                color: #2B2D42 !important;
+            [data-baseweb="tag"] span,
+            [data-baseweb="tag"] svg {{
+                color: {paleta["tag_text"]} !important;
+                fill: {paleta["tag_text"]} !important;
             }}
-            /* Tarjetas de KPIs y contenedores de gráficos Plotly */
             [data-testid="stMetric"],
             [data-testid="stVerticalBlock"] > div:has(div.stPlotlyChart) {{
                 background-color: {paleta["card"]};
                 border: 1px solid {paleta["border"]};
                 border-radius: 16px;
-                padding: 12px 14px;
+                padding: 10px 12px;
                 box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
             }}
             [data-testid="stMetricLabel"] {{
                 color: {paleta["muted"]} !important;
-                font-size: 0.80rem !important;
+                font-size: 0.76rem !important;
             }}
             [data-testid="stMetricValue"] {{
                 color: {paleta["text"]} !important;
-                font-size: 1.45rem !important;
+                font-size: 1.28rem !important;
             }}
-            /* Delta de metricas */
             [data-testid="stMetricDelta"] {{
-                background-color: #E8F4F2 !important;
-                color: #2B2D42 !important;
+                {"background-color: #E8F4F2 !important;" if not modo_oscuro else ""}
                 padding: 2px 8px !important;
                 border-radius: 8px !important;
                 width: fit-content !important;
             }}
-            [data-testid="stMetricDelta"] * {{
-                color: #2B2D42 !important;
-            }}
-            /* Encabezado principal y tarjetas resumen de zonas críticas */
+            {"" if modo_oscuro else '[data-testid="stMetricDelta"]:not(:has(svg)) > div { color: #1B4332 !important; }'}
             .sidecan-header {{
                 background: {paleta["card"]};
                 border: 1px solid {paleta["header_border"]};
@@ -208,27 +367,89 @@ def aplicar_tema_css(modo_oscuro: bool) -> dict:
                 font-size: 0.82rem;
                 color: {paleta["muted"]};
             }}
-            /* Estilo de pestañas superiores */
             .stTabs [data-baseweb="tab-list"] {{
                 gap: 6px;
             }}
-            .stTabs [data-baseweb="tab"] {{
-                background-color: {paleta["card"]};
-                border: 1px solid {paleta["border"]};
-                border-radius: 12px 12px 0 0;
-                color: {paleta["muted"]};
-                padding: 8px 16px;
+            .stTabs button[data-baseweb="tab"],
+            [data-testid="stTabs"] button[role="tab"] {{
+                background-color: {paleta["card"]} !important;
+                border: 1px solid {paleta["border"]} !important;
+                border-radius: 12px 12px 0 0 !important;
+                color: {paleta["text"]} !important;
+                padding: 8px 14px !important;
             }}
-            .stTabs [aria-selected="true"] {{
+            .stTabs button[data-baseweb="tab"] *,
+            [data-testid="stTabs"] button[role="tab"] * {{
+                color: {paleta["text"]} !important;
+            }}
+            .stTabs button[aria-selected="true"],
+            [data-testid="stTabs"] button[aria-selected="true"],
+            .stTabs button[aria-selected="true"] *,
+            [data-testid="stTabs"] button[aria-selected="true"] * {{
                 color: {paleta["accent"]} !important;
-                border-bottom: 3px solid {paleta["accent"]} !important;
-                font-weight: 700;
+                border-bottom-color: {paleta["accent"]} !important;
+                font-weight: 700 !important;
             }}
-            
+            {dark_mode_css}
         </style>
-        """,
-        unsafe_allow_html=True,
+        """
     )
+    if modo_oscuro:
+        st.html(
+            r"""
+            <script>
+            (function() {
+                var clasificarDeltas = function() {
+                    var enModoOscuro = !!document.getElementById("sidecan-dark-theme-style");
+                    var deltas = document.querySelectorAll('[data-testid="stMetricDelta"]');
+                    deltas.forEach(function(el) {
+                        if (!enModoOscuro) {
+                            el.removeAttribute("data-sidecan-delta");
+                            return;
+                        }
+                        if (!el.querySelector("svg")) {
+                            el.setAttribute("data-sidecan-delta", "off");
+                            return;
+                        }
+                        var prev = el.getAttribute("data-sidecan-delta");
+                        if (prev) {
+                            el.removeAttribute("data-sidecan-delta");
+                        }
+                        var colorStr = window.getComputedStyle(el).color || "";
+                        var m = colorStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+                        var tipo = "off";
+                        if (m) {
+                            var r = parseInt(m[1], 10);
+                            var g = parseInt(m[2], 10);
+                            var b = parseInt(m[3], 10);
+                            if (r > g + 20 && r > b + 15) {
+                                tipo = "red";
+                            } else if (g > r + 20) {
+                                tipo = "green";
+                            }
+                        }
+                        el.setAttribute("data-sidecan-delta", tipo);
+                    });
+                };
+                clasificarDeltas();
+                if (!window.__sidecanDeltaObserver) {
+                    var timer = null;
+                    window.__sidecanDeltaObserver = new MutationObserver(function() {
+                        if (timer) {
+                            cancelAnimationFrame(timer);
+                        }
+                        timer = requestAnimationFrame(clasificarDeltas);
+                    });
+                    window.__sidecanDeltaObserver.observe(document.body, {
+                        childList: true,
+                        subtree: true,
+                    });
+                }
+            })();
+            </script>
+            """,
+            unsafe_allow_javascript=True,
+        )
     return paleta
 
 
@@ -242,13 +463,17 @@ def estilizar_plotly(fig: go.Figure, paleta: dict, altura: int = 380) -> go.Figu
         "#FFD166",
         "#F4A261",
     ]
+    margin_l = fig.layout.margin.l if fig.layout.margin and fig.layout.margin.l else 25
+    margin_b = fig.layout.margin.b if fig.layout.margin and fig.layout.margin.b else 75
     fig.update_layout(
         template=paleta["plotly_template"],
         colorway=paleta_graficos_pastel,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(color=paleta["text"]),
+        title=dict(font=dict(color=paleta["text"])),
+        legend=dict(font=dict(color=paleta["text"])),
         height=altura,
-        margin=dict(l=20, r=20, t=48, b=25),
+        margin=dict(l=margin_l, r=20, t=54, b=margin_b),
     )
     return fig
