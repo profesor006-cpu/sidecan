@@ -16,14 +16,13 @@ Su propósito es detectar **"desiertos veterinarios"**, cuantificar el **défici
 * **Cálculo geodésico vectorizado:** Implementa la fórmula de **Haversine** vectorizada en NumPy (`calcular_distancia_minima_haversine`) para medir la distancia mínima (km) desde cada rescate hasta la sede física más cercana, con soporte en vivo para incluir o excluir clínicas de la periferia.
 * **Índice de Prioridad Zonal (0–100) calibrable:** Integra 4 indicadores normalizados mediante Min-Max (`min_max_norm` seguro frente a `NaN`) a dos niveles de agrupación (**Códigos Postales ZIP** y **Cuadrantes ~1.1 km**) con **6 perfiles de ponderación** predefinidos y modo personalizado.
 * **Aplicación web interactiva (`app.py` en Streamlit + Folium + Plotly):** Incluye tema claro/oscuro, filtros dinámicos en barra lateral (búsqueda textual, selector multiespecie con inicio predeterminado en Perros y Gatos, rango de años, canal de ingreso, condición clínica, estado reproductivo, cálculo con periferia y calibrador de pesos) organizados en **5 pestañas**:
-  1. **🗺️ Mapa Interactivo:** Mapa multicapa Folium (Mapa de Calor, Servicios Veterinarios diferenciados por icono/ámbito, y Zonas ZIP en polígonos *convex hull* o Cuadrantes ~1.1 km con enfoque por zona y exportación a HTML).
+  1. **🗺️ Mapa Interactivo:** Mapa multicapa Folium (Mapa de Calor, Servicios Veterinarios diferenciados por icono/ámbito, y Zonas ZIP en polígonos  o Cuadrantes ~1.1 km con enfoque por zona y exportación a HTML).
   2. **🏥 Cobertura y Desiertos:** Análisis de cobertura en los 9 Distritos Municipales (`D1–D9`), cruce demanda vs. oferta por Código Postal (ZIP) y resumen de apoyo en municipios limítrofes.
   3. **📊 Ranking Zonal:** Gráfica de barras Top 25 de prioridad, matriz de burbujas *Aislamiento Geográfico vs. Déficit Reproductivo* y tabla completa exportable/filtrable.
   4. **🩺 Estadísticas y Salud:** Distribución multiespecie, estacionalidad mensual (destacando la ventana preventiva **marzo–mayo**), trazabilidad clínica (supervivencia y estancia mediana), comparativa `FIELD` vs. `OTC` e impacto de la distancia a clínicas con pruebas $\chi^2$ de Pearson (corrección de Yates).
   5. **✨ Visualizaciones:** Galería integrada con las 4 figuras PNG generadas en `entregables_sic/`.
 
 ---
-
 ## 2. Estructura del Proyecto
 
 ```text
@@ -41,10 +40,10 @@ sidecan/
 │   │   ├── animal_hospitals_usa.csv                 # Directorio nacional de hospitales/clínicas veterinarias
 │   │   └── veterinarias_long_beach_filtradas.csv    # Padrón municipal activo de licencias veterinarias de Long Beach
 │   ├── servicios_externos_periferia.csv             # Catálogo curado de ONGs y unidades móviles en la periferia
-│   ├── shelter_clean_multiespecie_espanol.csv       # [Generado] 40,351 rescates limpios multiespecie (2017–2026)
-│   ├── veterinarias_long_beach_espanol.csv          # [Generado] Padrón municipal de Long Beach en español (34)
-│   ├── directorio_veterinario_completo.csv          # [Generado] Directorio unificado LB + Periferia (97 servicios)
-│   └── animales_multiespecie_lb_con_distancia.csv   # [Generado] 34,411 rescates geolocalizados LB + distancia Haversine
+│   ├── shelter_clean_multiespecie_espanol.csv       #  40,351 rescates limpios multiespecie (2017–2026)
+│   ├── veterinarias_long_beach_espanol.csv          #  Patrón municipal de Long Beach en español (34)
+│   ├── directorio_veterinario_completo.csv          #  Directorio unificado LB + Periferia (97 servicios)
+│   └── animales_multiespecie_lb_con_distancia.csv   #  34,411 rescates geolocalizados LB + distancia Haversine
 ├── src/
 │   ├── __init__.py                                  # Inicialización del paquete analítico
 │   ├── data_processing.py                           # Limpieza multiespecie, auditoría geográfica y directorio unificado
@@ -67,10 +66,10 @@ sidecan/
 │       ├── tab_estadisticas.py                      # Pestaña 4: Estadísticas y Salud
 │       └── tab_visualizaciones.py                   # Pestaña 5: Galería de Visualizaciones
 └── entregables_sic/
-    ├── fig1_distancia_clinicas.png                  # [Generado] Histograma de distancias y Top 8 clínicas más cercanas
-    ├── fig2_espacial_especie.png                    # [Generado] Dispersión espacial y boxplot de distancia por especie
-    ├── fig3_zips_metricas.png                       # [Generado] Top 10 ZIPs por distancia mediana y % sin esterilizar
-    └── fig4_ranking_prioridad.png                   # [Generado] Top 10 cuadrantes y ranking ZIP completo (9 especies)
+    ├── fig1_distancia_clinicas.png                  # Histograma de distancias y Top 8 clínicas más cercanas
+    ├── fig2_espacial_especie.png                    # Dispersión espacial y boxplot de distancia por especie
+    ├── fig3_zips_metricas.png                       #  Top 10 ZIPs por distancia mediana y % sin esterilizar
+    └── fig4_ranking_prioridad.png                   #  Top 10 cuadrantes y ranking ZIP completo (9 especies)
 ```
 
 ---

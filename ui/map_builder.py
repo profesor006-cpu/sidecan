@@ -601,8 +601,9 @@ def construir_mapa_folium(
     if mostrar_clinicas and not df_clinicas.empty:
         _agregar_capa_servicios(mapa, df_clinicas)
 
-    # Control nativo de capas disponible en todos los estilos de mapa base
-    folium.LayerControl(collapsed=True).add_to(mapa)
+    # Control nativo de capas disponible solo en openstreetmap por error de mapa
+    if tiles == "OpenStreetMap":
+        folium.LayerControl(collapsed=True).add_to(mapa)
     _inyectar_proteccion_visibilidad_mapa(mapa)
     return mapa
 

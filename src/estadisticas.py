@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 import numpy as np
 import pandas as pd
-from scipy.stats import fisher_exact
 
 try:
     from src.data_processing import filtrar_registros_long_beach
@@ -43,8 +42,7 @@ def chi2_2x2(tabla: pd.DataFrame) -> tuple[float, float]:
 
 def contraste_2x2_seguro(tabla: pd.DataFrame) -> tuple[float | None, float, str]:
     """
-    Evalúa independencia en tablas 2x2 usando Chi² con corrección de Yates cuando todas
-    las frecuencias esperadas son >= 5, o prueba exacta de Fisher en muestras pequeñas.
+    Evalúa independencia en tablas 2x2 usando Chi² con corrección de Yates.
     """
     obs = tabla.to_numpy(dtype=np.float64)
     if obs.shape != (2, 2):
@@ -52,12 +50,6 @@ def contraste_2x2_seguro(tabla: pd.DataFrame) -> tuple[float | None, float, str]
     total = obs.sum()
     if total == 0:
         return 0.0, 1.0, "Chi² Yates"
-    filas = obs.sum(axis=1, keepdims=True)
-    cols = obs.sum(axis=0, keepdims=True)
-    esperado = (filas @ cols) / total
-    if float(np.min(esperado)) < 5.0:
-        _, p_val = fisher_exact(obs)
-        return None, float(p_val), "Fisher exacto (esp. < 5)"
     chi2_val, p_val = chi2_2x2(tabla)
     return chi2_val, p_val, "Chi² Yates"
 
@@ -214,7 +206,7 @@ def calcular_field_vs_otc_seguro(df_demo: pd.DataFrame) -> tuple[pd.DataFrame, p
         tasa_supervivencia_pct=("sobrevivio", lambda s: float(s.mean() * 100.0) if s.notna().any() else np.nan),
     ).round(2)
 
-    # Pruebas de independencia 2x2 (Chi² Yates o Fisher exacto en muestras pequeñas)
+    # Pruebas de independencia 2x2 con Chi² Yates
     pruebas = []
     for col, nombre in [("es_grave", "Cuadros graves"), ("es_vulnerable", "Vulnerabilidad clínica"), ("sobrevivio", "Supervivencia")]:
         sub = fo.dropna(subset=[col])
