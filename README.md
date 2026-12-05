@@ -103,7 +103,9 @@ sidecan/
 ### Fórmula del Índice (Escala 0–100)
 Cada indicador se estandariza al rango $[0, 1]$ mediante normalización **Min-Max** (`min_max_norm`, con relleno de mediana ante `NaN` y retorno `0.0` si todas las filas carecen de registro, como ocurre en especies exóticas o silvestres sin dato de esterilización):
 
-$$\text{Índice} = \left( w_1 \cdot \text{norm}_{\text{densidad}} + w_2 \cdot \text{norm}_{\text{no\_esterilizados}} + w_3 \cdot \text{norm}_{\text{vulnerables}} + w_4 \cdot \text{norm}_{\text{distancia}} \right) \times 100$$
+$$
+\text{Índice} = \left( w_1 \cdot \text{norm}_{\text{densidad}} + w_2 \cdot \text{norm}_{\text{no esterilizados}} + w_3 \cdot \text{norm}_{\text{vulnerables}} + w_4 \cdot \text{norm}_{\text{distancia}} \right) \times 100
+$$
 
 | Peso | Dimensión | Variable | Peso Oficial (`PESOS_POR_DEFECTO`) |
 | :---: | :--- | :--- | :---: |
