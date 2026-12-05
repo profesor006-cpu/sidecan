@@ -38,7 +38,9 @@ def main() -> None:
     ruta_refugio_raw = RAW_DIR / "animal-shelter-intakes-and-outcomes.csv"
     ruta_vet_lb_raw = RAW_DIR / "veterinarias_long_beach_filtradas.csv"
     ruta_vet_usa_raw = RAW_DIR / "animal_hospitals_usa.csv"
-    ruta_periferia_extra = DATA_DIR / "servicios_externos_periferia.csv"
+    ruta_periferia_extra = RAW_DIR / "servicios_externos_periferia.csv"
+    if not ruta_periferia_extra.exists() and (DATA_DIR / "servicios_externos_periferia.csv").exists():
+        ruta_periferia_extra = DATA_DIR / "servicios_externos_periferia.csv"
 
     ruta_sh_clean = DATA_DIR / "shelter_clean_multiespecie_espanol.csv"
     ruta_vet_lb_es = DATA_DIR / "veterinarias_long_beach_espanol.csv"

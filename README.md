@@ -35,11 +35,11 @@ sidecan/
 ├── .streamlit/
 │   └── config.toml                                  # Configuración de paleta y tema base de Streamlit
 ├── data/
-│   ├── raw/                                         # Datasets crudos de entrada (solo lectura)
+│   ├── raw/                                         # Datasets crudos y catálogos de entrada (solo lectura)
 │   │   ├── animal-shelter-intakes-and-outcomes.csv  # Historial original de ingresos y salidas del refugio
 │   │   ├── animal_hospitals_usa.csv                 # Directorio nacional de hospitales/clínicas veterinarias
-│   │   └── veterinarias_long_beach_filtradas.csv    # Padrón municipal activo de licencias veterinarias de Long Beach
-│   ├── servicios_externos_periferia.csv             # Catálogo curado de ONGs y unidades móviles en la periferia
+│   │   ├── veterinarias_long_beach_filtradas.csv    # Padrón municipal activo de licencias veterinarias de Long Beach
+│   │   └── servicios_externos_periferia.csv         # Catálogo curado de ONGs y unidades móviles en la periferia
 │   ├── shelter_clean_multiespecie_espanol.csv       #  40,351 rescates limpios multiespecie (2017–2026)
 │   ├── veterinarias_long_beach_espanol.csv          #  Patrón municipal de Long Beach en español (34)
 │   ├── directorio_veterinario_completo.csv          #  Directorio unificado LB + Periferia (97 servicios)
@@ -76,13 +76,13 @@ sidecan/
 
 ## 3. Fuentes de Datos y Salidas Generadas
 
-### Datos de Entrada (`data/`)
+### Datos de Entrada (`data/raw/`)
 | Archivo | Descripción |
 | :--- | :--- |
 | `data/raw/animal-shelter-intakes-and-outcomes.csv` | Historial original del refugio de Long Beach (admisiones, especie, sexo, condición clínica, coordenadas y desenlaces). |
 | `data/raw/veterinarias_long_beach_filtradas.csv` | Padrón municipal oficial de licencias veterinarias activas dentro de Long Beach (34 registros, incluyendo distrito municipal). |
 | `data/raw/animal_hospitals_usa.csv` | Directorio nacional de hospitales y clínicas veterinarias en EE. UU. filtrado al entorno metropolitano de Long Beach. |
-| `data/servicios_externos_periferia.csv` | Catálogo curado de ONGs y unidades móviles en municipios limítrofes fuera de Long Beach. |
+| `data/raw/servicios_externos_periferia.csv` | Catálogo curado de ONGs y unidades móviles en municipios limítrofes fuera de Long Beach. |
 
 ### Tablas y Gráficos Generados por `main.py`
 | Archivo | Contenido |

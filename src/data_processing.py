@@ -9,6 +9,7 @@ veterinarios.
 from __future__ import annotations
 
 import os
+import warnings
 import numpy as np
 import pandas as pd
 
@@ -274,7 +275,7 @@ def _haversine_matriz_km(
 def construir_directorio_veterinario_completo(
     ruta_vet_lb_es: str,
     ruta_vet_usa: str,
-    ruta_periferia_extra: str,
+    ruta_periferia_extra: str | None = None,
 ) -> pd.DataFrame:
     """
     Construye el directorio unificado de servicios veterinarios combinando:
@@ -425,16 +426,27 @@ def construir_directorio_veterinario_completo(
     })
 
     # --- BLOQUE C: Catálogo curado de ONGs y Unidades Móviles en la periferia ---
-    bloque_extra = pd.read_csv(ruta_periferia_extra, low_memory=False)
-    bloque_extra["codigo_postal"] = (
-        bloque_extra["codigo_postal"].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
-    )
-    bloque_extra["distrito_municipal"] = pd.to_numeric(bloque_extra["distrito_municipal"], errors="coerce")
-    bloque_extra["num_empleados"] = pd.to_numeric(bloque_extra["num_empleados"], errors="coerce")
-    bloque_extra["es_sede_fisica"] = parsear_booleano_serie(bloque_extra["es_sede_fisica"])
+    bloques = [bloque_lb]
+    if ruta_periferia_extra and os.path.exists(ruta_periferia_extra):
+        bloque_extra = pd.read_csv(ruta_periferia_extra, low_memory=False)
+        bloque_extra["codigo_postal"] = (
+            bloque_extra["codigo_postal"].astype(str).str.replace(r"\.0$", "", regex=True).str.strip()
+        )
+        bloque_extra["distrito_municipal"] = pd.to_numeric(bloque_extra["distrito_municipal"], errors="coerce")
+        bloque_extra["num_empleados"] = pd.to_numeric(bloque_extra["num_empleados"], errors="coerce")
+        bloque_extra["es_sede_fisica"] = parsear_booleano_serie(bloque_extra["es_sede_fisica"])
+        if not bloque_extra.empty:
+            bloques.append(bloque_extra)
+    elif ruta_periferia_extra:
+        warnings.warn(
+            f"No se encontró el catálogo opcional de periferia '{ruta_periferia_extra}'; "
+            "se construirá el directorio únicamente con Padrón LB y Directorio USA.",
+            stacklevel=2,
+        )
+    bloques.append(bloque_usa)
 
-    # Unificar los tres bloques manteniendo prioridad: Padrón LB > Catálogo periferia > USA
-    directorio = pd.concat([bloque_lb, bloque_extra, bloque_usa], ignore_index=True)
+    # Unificar bloques manteniendo prioridad: Padrón LB > Catálogo periferia > USA
+    directorio = pd.concat(bloques, ignore_index=True)
     directorio["telefono"] = (
         directorio["telefono"]
         .fillna("N/D")
